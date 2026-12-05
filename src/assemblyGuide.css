@@ -1,0 +1,133 @@
+.assembly-guide {
+  width: min(100%, 1430px);
+  margin: 0 auto;
+  padding: clamp(16px, 3vw, 36px) clamp(12px, 3vw, 36px);
+}
+
+.assembly-guide h1 {
+  margin-bottom: 20px;
+  font-size: clamp(29px, 3.5vw, 46px);
+}
+
+.assembly-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 306px);
+  align-items: stretch;
+  gap: 16px;
+}
+
+.assembly-preview,
+.assembly-instructions {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.assembly-preview {
+  display: flex;
+  flex-direction: column;
+}
+
+.assembly-viewport {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: clamp(365px, 54vh, 590px);
+  background: #e9edf3;
+}
+
+.assembly-controls {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.assembly-buttons {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.assembly-controls input {
+  min-width: 60px;
+  margin: 0;
+}
+
+.assembly-current {
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #f6f9ff;
+}
+
+.assembly-counter {
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.assembly-current h2 {
+  margin: 6px 0;
+  font-size: 22px;
+}
+
+.assembly-current p:last-child {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.assembly-steps {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+}
+
+.assembly-steps button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 39px;
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: left;
+}
+
+.assembly-steps button:hover:enabled,
+.assembly-steps [aria-current="step"] {
+  background: #edf3ff;
+  color: var(--blue);
+  border-color: #c7d7fa;
+}
+
+.assembly-step-number {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 50%;
+  background: #eaf0f7;
+  color: #435977;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.assembly-steps [aria-current="step"] .assembly-step-number {
+  color: #fff;
+  background: var(--blue);
+}
+
+@media (max-width: 760px) {
+  .assembly-layout { grid-template-columns: 1fr; }
+  .assembly-viewport { min-height: clamp(260px, 48vh, 410px); }
+  .assembly-controls { gap: 10px; }
+}
+
+@media (max-width: 390px) {
+  .assembly-controls { flex-wrap: wrap; }
+}

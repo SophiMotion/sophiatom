@@ -1,0 +1,78 @@
+export const assemblySteps = [
+  {
+    title: '下层底盘',
+    detail: '先放置下层底盘，后续零件都以它为基准。',
+    parts: [['base_level_1', 0, .023]],
+  },
+  {
+    title: '前轴',
+    detail: '将前轴对准底盘前端的安装位置。',
+    parts: [['front_axis', 0, .031]],
+  },
+  {
+    title: '后部舵机',
+    detail: '将两个舵机分别放入底盘后部的安装位置。',
+    parts: [['mini_servo', 0, .038]],
+  },
+  {
+    title: '后轮组件',
+    detail: '观察舵机连接片和后轮依次对准两侧的舵机轴。',
+    parts: [['servo_ear', 0, .028, true], ['rear_wheel', .27, .040, true]],
+  },
+  {
+    title: '前轮组件',
+    detail: '观察轴承和前轮如何在前轴两侧对齐。',
+    parts: [
+      ['front_wheel_bearing_1', 0, .026, true],
+      ['front_wheel', .23, .038, true],
+      ['front_wheel_bearing_2', .46, .038, true],
+    ],
+  },
+  {
+    title: '控制电路板',
+    detail: '将控制板对准底盘中央的安装位置。',
+    parts: [['controller', 0, .040]],
+  },
+  {
+    title: '中层底盘',
+    detail: '将中层底盘从上方对准下层底盘。',
+    parts: [['middle_base', 0, .042]],
+  },
+  {
+    title: '顶板',
+    detail: '将顶板对准上方的安装位置，查看完整装配。',
+    parts: [['top_plate', 0, .042]],
+  },
+];
+
+const placements = new Map(assemblySteps.flatMap(({parts}, step) =>
+  parts.map(([name, delay, distance, sideways]) => [name, {step, delay, distance, sideways}])));
+
+export function assemblyTimeline(parts) {
+  return parts.map(({id, path, name, min, max}) => {
+    const component = (path ?? name).split('›').at(-1).trim().replace(/:\d+$/, '').toLowerCase();
+    const match = component.startsWith('3d_pcb') ? 'controller' : component;
+    const {step, delay, distance, sideways} = placements.get(match)
+      ?? {step: assemblySteps.length - 1, delay: 0, distance: .025};
+    const offset = sideways
+      ? [(min[0] + max[0] < 0 ? -1 : 1) * distance, 0, 0]
+      : [0, distance, 0];
+    return {id, step, delay, offset};
+  });
+}
+
+export function assemblyFrame(timeline, position) {
+  const frame = new Map();
+  for (const {id, step, delay, offset} of timeline) {
+    const progress = position - step;
+    if (progress < delay) continue;
+    if (progress >= 1) {
+      frame.set(id, [0, 0, 0]);
+      continue;
+    }
+    const t = (progress - delay) / (1 - delay);
+    const remaining = 1 - t * t * (3 - 2 * t);
+    frame.set(id, offset.map(axis => axis * remaining));
+  }
+  return frame;
+}

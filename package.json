@@ -1,0 +1,29 @@
+{
+  "name": "servo-car-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5182 --strictPort",
+    "build": "vite build",
+    "start": "node scripts/serve.mjs",
+    "station": "node scripts/serve.mjs --station",
+    "package:workshop": "node scripts/package-workshop.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check:model": "node scripts/verify-model.mjs"
+  },
+  "dependencies": {
+    "@phosphor-icons/react": "2.1.10",
+    "jszip": "3.10.1",
+    "occt-import-js": "0.0.23",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.180.0",
+    "three-bvh-csg": "0.0.18",
+    "three-mesh-bvh": "0.9.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "5.0.4",
+    "vite": "7.1.0"
+  }
+}

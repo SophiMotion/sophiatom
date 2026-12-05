@@ -1,0 +1,205 @@
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ArrowsClockwise, DownloadSimple} from '@phosphor-icons/react';
+import {useLanguage} from './i18n.jsx';
+import {base, saveFile} from './project.mjs';
+import {cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadValues, validateCadValues} from './makerCad.mjs';
+
+const storageKey = 'servo-car-studio-makerfair-v1';
+const api = '/api/cad';
+
+function readCadValues() {
+  try { return restoreCadValues(JSON.parse(localStorage.getItem(storageKey))); }
+  catch { return cadDefaults; }
+}
+
+function sameValues(left, right) {
+  return cadParameters.every(({name}) => left[name] === right[name]);
+}
+
+const errors = {
+  "CAD_OFFLINE": "本地 CAD 引擎不可用。",
+  "CAD_BUSY": "本地 CAD 引擎正在处理另一个模型。",
+  "CAD_TIMEOUT": "生成 CAD 文件超时。",
+  "CAD_EXPORT_FAILED": "本地 CAD 导出失败。",
+  "CAD_PARAMETERS": "请为每个参数输入有效数值。",
+  "CAD_WHEEL_WALL": "车轮外径至少应比内径大 4 mm。",
+  "CAD_WHEEL_PATTERN": "车轮圆周阵列的间距过小。请减少阵列数量或增大内径。",
+  "CAD_STUD_SPACE": "顶板尺寸不足以容纳当前 8 mm 凸点阵列。",
+  "CAD_SHAPE_INVALID": "这些值使其中一个部件无法生成完整实体。",
+  "CAD_PARAMETER_LIMIT": "CAD 参数输入过长。",
+  "CAD_RESULT_EXPIRED": "STEP 文件已过期。请重新生成模型后再下载。"
+};
+
+function remember(values) {
+  try { localStorage.setItem(storageKey, JSON.stringify(values)); }
+  catch { /* The CAD editor still works without storage. */ }
+}
+
+async function requestModel(values, source) {
+  const response = await fetch(api, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(values),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(data.error), {detail: data.detail});
+  return {...data, nativeCad: true, source};
+}
+
+function requestStep(model) {
+  return fetch(model.stepUrl ?? base + 'model/' + model.step);
+}
+
+
+export function useMakerCad() {
+  const [stock, setStock] = useState(null);
+  const [result, setResult] = useState(null);
+  const [inputs, setInputs] = useState(readCadValues);
+  const [operation, setOperation] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [failure, setFailure] = useState(null);
+  const [online, setOnline] = useState(null);
+  const latestInputs = useRef(inputs);
+  const running = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(base + 'model/' + cadModelName + '.json', {signal: controller.signal}).then(response => {
+      if (!response.ok) throw new Error('无法加载 SophiAtom CAD 模型。');
+      return response.json();
+    }).then(setStock).catch(cause => {
+      if (!controller.signal.aborted) setLoadError({message: cause.message});
+    });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const update = () => fetch(api + '/status', {signal: controller.signal})
+      .then(response => response.json()).then(status => setOnline(status.online))
+      .catch(() => {if (!controller.signal.aborted) setOnline(false);});
+    update();
+    const timer = setInterval(update, 4000);
+    return () => {clearInterval(timer); controller.abort();};
+  }, []);
+
+  const validation = useMemo(() => {
+    try { return {values: validateCadValues(inputs)}; }
+    catch (cause) {
+      const parameter = cadParameters.find(({label}) => label === cause.message);
+      if (parameter) {
+        const {label, min, max, unit} = parameter;
+        return {error: {message: "{0}必须在 {1} 到 {2}{3} 之间。", values: [label, min, max, unit ? " " + unit : ""]}};
+      }
+      return {error: {message: errors[cause.message] ?? cause.message}};
+    }
+  }, [inputs]);
+  const {values} = validation;
+  const model = result ?? stock;
+  const activeValues = model?.values ?? cadDefaults;
+  const dirty = !sameValues(inputs, activeValues);
+  const currentFailure = failure?.inputs === inputs ? failure : null;
+  const waitingForEngine = currentFailure?.code === "CAD_BUSY";
+  const pendingPreview = Boolean(stock && values && online && dirty && (!currentFailure || waitingForEngine));
+
+  function replaceInputs(next) {
+    latestInputs.current = next;
+    setInputs(next);
+    setFailure(null);
+    if (sameValues(next, cadDefaults)) {
+      setResult(null);
+      remember(next);
+    }
+  }
+  function edit(name, value) {
+    replaceInputs({...latestInputs.current, [name]: value === '' ? '' : Number(value)});
+  }
+  function restore() {
+    replaceInputs(cadDefaults);
+  }
+  function load(savedValues) {
+    if (savedValues) {
+      replaceInputs(restoreCadValues(savedValues));
+    }
+  }
+
+  const build = useCallback(async (download = false) => {
+    if (!stock || !values || running.current) return;
+    running.current = true;
+    setFailure(null);
+    setOperation(download ? 'download' : 'preview');
+    try {
+      const matches = model && sameValues(model.values, values);
+      let generated = matches ? model : await requestModel(values, stock.source);
+      if (download) {
+        let response = await requestStep(generated);
+        if (response.status === 404 && generated.stepUrl) {
+          generated = await requestModel(values, stock.source);
+          response = await requestStep(generated);
+        }
+        if (!response.ok) throw new Error('CAD_EXPORT_FAILED');
+        saveFile(cadStepFilename, await response.blob(), 'model/step');
+      }
+      if (sameValues(latestInputs.current, values)) {
+        setResult(generated === stock ? null : generated);
+        remember(values);
+      }
+    } catch (cause) {
+      if (sameValues(latestInputs.current, values)) {
+        setFailure({inputs: latestInputs.current, code: cause.message,
+          message: errors[cause.message] ?? cause.message, detail: cause.detail});
+      }
+    } finally {
+      running.current = false;
+      setOperation(null);
+    }
+  }, [stock, model, values]);
+
+  useEffect(() => {
+    if (!pendingPreview || operation) return;
+    const timer = setTimeout(() => {void build();}, waitingForEngine ? 2000 : 600);
+    return () => clearTimeout(timer);
+  }, [pendingPreview, operation, waitingForEngine, build]);
+
+  return {
+    model, inputs, dirty, online,
+    previewProgress: pendingPreview ? (operation ? "正在更新 CAD 模型…" : "等待更新 CAD 模型…") : null,
+    projectValues: values ?? activeValues,
+    error: loadError ?? validation.error ?? currentFailure,
+    busy: !!operation, downloading: operation === 'download',
+    canDownload: !!stock && !!values && (!dirty || online) && !operation,
+    edit, restore, load, download: () => build(true),
+  };
+}
+
+
+export function CadPanel({cad}) {
+  const {t} = useLanguage();
+  return <section className="native-cad-panel">
+    <h2>{t('CAD 参数')}</h2>
+    <div className="cad-link-state" role="status">{t(cad.online ? '本地 CAD 引擎就绪' : '本地 CAD 引擎不可用。')}</div>
+    <div>
+      {cadParameters.map(({name, label, unit, min, max}) => <div className="cad-param" key={name}>
+        <label htmlFor={'cad-' + name}>{t(label)}<small>{name}</small></label>
+        <div className="cad-field"><input id={'cad-' + name} type="number" step={unit ? 'any' : 1} required
+              min={min} max={max} value={cad.inputs[name]}
+              onChange={event => cad.edit(name, event.target.value)} disabled={cad.downloading}/>{unit && <span>{unit}</span>}</div>
+      </div>)}
+      <div className="cad-actions">
+        <button className="primary" type="button" onClick={cad.download} disabled={!cad.canDownload}><DownloadSimple size={16}/>{t(cad.downloading ? '正在生成 CAD…' : '下载 STEP')}</button>
+        <button className="button" type="button" disabled={cad.downloading} onClick={cad.restore}><ArrowsClockwise size={16}/>{t('恢复默认')}</button>
+      </div>
+    </div>
+
+    <CadStatus cad={cad} />
+    <a className="cad-legacy" href="#original">{t('打开原版车型和自由拼搭')}</a>
+  </section>;
+}
+
+export function CadStatus({cad}) {
+  const {t} = useLanguage();
+  return cad.error ? <div className="error cad-status" role="alert">
+      <p>{t(cad.error.message, ...(cad.error.values ?? []).map(value => t(value)))}</p>{cad.error.detail && <p>{cad.error.detail}</p>}
+    </div>
+    : <p className="hint cad-status" role="status">{t(cad.busy ? '正在本地生成实体和 STEP 文件。'
+      : cad.dirty ? (cad.online ? '预览会在停止编辑后自动更新。' : '本地 CAD 引擎可用后会自动更新预览。')
+      : '预览与已应用的 CAD 参数一致。')}</p>;
+}
+

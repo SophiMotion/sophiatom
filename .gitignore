@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.qa/
+.env*
+*.log
+__pycache__/
+
+/.cad-venv/
+/.cad-python/
