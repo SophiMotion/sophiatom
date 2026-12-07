@@ -8,8 +8,9 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {adjustmentDelta, modelAssetUrl} from './project.mjs';
 import {createBodyCustomizer} from './customizeBody.mjs';
 import {createMakerPaint} from './makerAppearance.mjs';
-import {cellToWorld, STUD_GRID, topLevel, worldToCell} from './diy.mjs';
+import {cellToWorld, reservedRoofCell, STUD_GRID, topLevel, worldToCell} from './diy.mjs';
 import {createDiyMesh} from './diyMeshes.mjs';
+import {readCadRoofGrid} from './cadRoofGrid.mjs';
 import {createMosaico, MOSAICO_SLOT} from './mosaico.mjs';
 
 const meshLoading = '正在读取装配网格…';
@@ -49,10 +50,10 @@ function applyAssembly(state, props, includePresentation = true) {
   if (!manifest.nativeCad) {
     state.customizer.apply(values, props.appearance.tireColor, props.appearance.bodyColor);
     updateRoofStuds(state, props.studGrid);
-    updateBuild(state, props, includePresentation);
   } else {
     state.makerPaint.apply(props.appearance.makerColors);
   }
+  updateBuild(state, props, includePresentation);
   const displaced = new Map();
   for (const adjustment of manifest.adjustments ?? []) {
     if (adjustment.kind === 'radial') continue;
@@ -88,9 +89,9 @@ function applyAssembly(state, props, includePresentation = true) {
       if (delta.lengthSq() > .000001) part.object.position.addScaledVector(delta.normalize(), exploded * .022);
     }
   }
-  const lid = parts.get('part-0327');
+  const lid = parts.get(state.lidId);
   if (lid) state.kit.position.copy(lid.object.position).sub(lid.position);
-  state.kit.visible = !includePresentation || !!lid?.object.visible;
+  state.kit.visible = !assemblyFrame && (!includePresentation || !!lid?.object.visible);
   state.ghost.position.copy(state.kit.position);
   car.updateMatrixWorld(true);
   const selectedBrick = props.diy?.selected ? state.kit.getObjectByName(props.diy.selected) : null;
@@ -126,8 +127,10 @@ function updateRoofStuds(state, grid) {
 }
 
 function updateBuild(state, props, includePresentation) {
-  if (state.pieces !== props.pieces) {
+  const gridChanged = state.studGrid !== props.studGrid;
+  if (state.pieces !== props.pieces || gridChanged) {
     state.pieces = props.pieces;
+    state.studGrid = props.studGrid;
     disposeModel(state.bricks);
     state.bricks.clear();
     for (const piece of props.pieces) {
@@ -136,10 +139,14 @@ function updateBuild(state, props, includePresentation) {
       state.bricks.add(brick);
     }
   }
-  state.mosaico.visible = props.appearance.mosaico;
+  if (state.studMarkers) {
+    if (gridChanged) updateStudMarkers(state.studMarkers, props.studGrid);
+    state.studMarkers.visible = includePresentation && !!props.diy;
+  }
+  if (state.mosaico) state.mosaico.visible = props.appearance.mosaico;
   const hover = includePresentation ? props.diy?.ghost : null;
   const key = hover ? JSON.stringify(hover) : '';
-  if (state.ghostKey === key) return;
+  if (state.ghostKey === key && !gridChanged) return;
   state.ghostKey = key;
   disposeModel(state.ghost);
   state.ghost.clear();
@@ -152,6 +159,27 @@ function updateBuild(state, props, includePresentation) {
     node.material.depthWrite = false;
   });
   state.ghost.add(mesh);
+}
+
+function updateStudMarkers(group, grid) {
+  disposeModel(group);
+  group.clear();
+  if (!grid?.studs?.size) return;
+  const cells = [...grid.studs].map(key => {
+    const [row, col] = key.split(':').map(Number);
+    return {row, col};
+  }).filter(cell => !reservedRoofCell(cell, grid));
+  if (!cells.length) return;
+  const radius = grid.studDiameter / 2000;
+  const geometry = new THREE.RingGeometry(radius - .00044, radius - .00007, 24).rotateX(-Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({color: '#e0ebff', transparent: true, opacity: .6, depthWrite: false});
+  const markers = new THREE.InstancedMesh(geometry, material, cells.length);
+  const transform = new THREE.Matrix4();
+  cells.forEach(({col, row}, index) => {
+    const {x, y, z} = cellToWorld(col, row, grid);
+    markers.setMatrixAt(index, transform.makeTranslation(x / 1000, (y + grid.studHeight + .06) / 1000, z / 1000));
+  });
+  group.add(markers);
 }
 
 function copyAssembly(state, props) {
@@ -294,24 +322,32 @@ export default forwardRef(function Vehicle(props, ref) {
         if (manifest.nativeCad && /(?:^|›\s*)Base_level_1(?::\d+)?$/i.test(part.path ?? part.name)) {
           state.basePart = object;
         }
+        if (manifest.nativeCad && /(?:^|›\s*)top_plate(?::\d+)?$/i.test(part.path ?? part.name)) {
+          state.lidId = part.id;
+          if (!latest.current.studGrid) latest.current.onCadRoof?.(manifest, readCadRoofGrid(object, manifest.parts));
+        }
         state.parts.set(part.id, {
           object, position: object.position.clone(), rotation: object.quaternion.clone(),
           center: new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()),
         });
       }
-      if (manifest.nativeCad) state.makerPaint = createMakerPaint(manifest.parts, state.parts);
-      else state.customizer = createBodyCustomizer(state.parts);
+      if (manifest.nativeCad) {
+        state.makerPaint = createMakerPaint(manifest.parts, state.parts);
+        state.studMarkers = new THREE.Group();
+        scene.add(state.studMarkers);
+      } else state.customizer = createBodyCustomizer(state.parts);
       state.kit = new THREE.Group();
       state.kit.name = 'DIY 上装';
       state.bricks = new THREE.Group();
-      state.mosaico = createMosaico();
-      state.mosaico.position.set(
-        (STUD_GRID.originX + STUD_GRID.pitch * (MOSAICO_SLOT.col + (MOSAICO_SLOT.cols - 1) / 2)) / 1000,
-        STUD_GRID.surfaceY / 1000,
-        (STUD_GRID.originZ + STUD_GRID.pitch * (MOSAICO_SLOT.row + (MOSAICO_SLOT.rows - 1) / 2)) / 1000
-      );
       state.ghost = new THREE.Group();
-      if (!manifest.nativeCad) state.kit.add(state.bricks, state.mosaico);
+      state.kit.add(state.bricks);
+      if (!manifest.nativeCad) {
+        state.lidId = 'part-0327';
+        state.mosaico = createMosaico();
+        const {x, y, z} = cellToWorld(MOSAICO_SLOT.col + (MOSAICO_SLOT.cols - 1) / 2, MOSAICO_SLOT.row + (MOSAICO_SLOT.rows - 1) / 2);
+        state.mosaico.position.set(x / 1000, y / 1000, z / 1000);
+        state.kit.add(state.mosaico);
+      }
       car.add(state.kit);
       scene.add(state.ghost);
       grid.position.set(state.center.x, box.min.y - .001, state.center.z);
@@ -335,7 +371,7 @@ export default forwardRef(function Vehicle(props, ref) {
       return true;
     }
     state.pickDiy = (x, y) => {
-      if (!state.kit || !pointRay(x, y)) return null;
+      if (!state.kit || !latest.current.studGrid || !pointRay(x, y)) return null;
       const shift = state.kit.position;
       const {pieces: placed, studGrid} = latest.current;
       for (const hit of raycaster.intersectObject(state.bricks, true)) {
@@ -346,7 +382,8 @@ export default forwardRef(function Vehicle(props, ref) {
         const cell = worldToCell((hit.point.x - shift.x) * 1000, (hit.point.z - shift.z) * 1000, studGrid);
         if (cell) return {...cell, level: topLevel(piece), partId: piece.id};
       }
-      plane.constant = -(studGrid.surfaceY / 1000 + shift.y);
+      const pickHeight = studGrid.surfaceY + (studGrid.native ? studGrid.studHeight : 0);
+      plane.constant = -(pickHeight / 1000 + shift.y);
       if (!raycaster.ray.intersectPlane(plane, planeHit)) return null;
       return worldToCell((planeHit.x - shift.x) * 1000, (planeHit.z - shift.z) * 1000, studGrid);
     };
@@ -423,6 +460,7 @@ export default forwardRef(function Vehicle(props, ref) {
       state.makerPaint?.dispose();
       if (state.car) disposeModel(state.car);
       if (state.ghost) disposeModel(state.ghost);
+      if (state.studMarkers) disposeModel(state.studMarkers);
       grid.geometry.dispose(); grid.material.dispose();
       outline.geometry.dispose(); outline.material.dispose();
       renderer.dispose();

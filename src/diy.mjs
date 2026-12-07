@@ -31,7 +31,7 @@ export const DIY_CATALOG = Object.freeze([
 ].map(Object.freeze));
 
 const catalog = new Map(DIY_CATALOG.map(part => [part.id, part]));
-const maximumPieces = 160;
+export const maximumPieces = 160;
 const tolerance = 1e-6;
 const snapLevel = number => Math.round(number * 10) / 10;
 const normalizeTurn = count => Number.isInteger(count) ? ((count % 4) + 4) % 4 : 0;
@@ -78,16 +78,27 @@ function withinGrid(col, row, grid) {
 }
 
 export function hasStud(col, row, grid = STUD_GRID) {
-  return withinGrid(col, row, grid) && (!grid.mask || grid.mask[row]?.[col] === '1'
-    || (grid.extraStuds?.some(stud => stud.col === col && stud.row === row) ?? false));
+  if (!withinGrid(col, row, grid)) return false;
+  if (grid.studs) return grid.studs.has(row + ':' + col);
+  return !grid.mask || grid.mask[row]?.[col] === '1'
+    || (grid.extraStuds?.some(stud => stud.col === col && stud.row === row) ?? false);
+}
+
+export function reservedRoofCell({row, col}, grid) {
+  return grid.keepouts?.find(area => area.level < .01 && col + 1 > area.col && col < area.col + area.cols
+    && row + 1 > area.row && row < area.row + area.rows);
 }
 
 export function worldToCell(x, z, grid = STUD_GRID) {
-  return {col: Math.round((x - grid.originX) / grid.pitch), row: Math.round((z - grid.originZ) / grid.pitch)};
+  const offset = grid.frontRowOffset ?? 0;
+  const relative = z - grid.originZ;
+  const front = relative < -(grid.pitch - offset) / 2;
+  return {col: Math.round((x - grid.originX) / grid.pitch), row: Math.round((relative - (front ? offset : 0)) / grid.pitch)};
 }
 
 export function cellToWorld(col, row, grid = STUD_GRID) {
-  return {x: grid.originX + col * grid.pitch, y: grid.surfaceY, z: grid.originZ + row * grid.pitch};
+  const z = grid.originZ + row * grid.pitch + (row < 0 ? grid.frontRowOffset ?? 0 : 0);
+  return {x: grid.originX + col * grid.pitch, y: grid.surfaceY, z};
 }
 
 export function topLevel(piece) {
@@ -97,8 +108,10 @@ export function topLevel(piece) {
 export function piecePose(piece, grid = STUD_GRID) {
   const size = footprint(piece);
   if (!size) return null;
-  const pose = cellToWorld(piece.col + (size.cols - 1) / 2, piece.row + (size.rows - 1) / 2, grid);
-  return {...pose, y: pose.y + (piece.level ?? 0), angle: normalizeTurn(piece.turn) * Math.PI / 2};
+  const start = cellToWorld(piece.col, piece.row, grid);
+  const end = cellToWorld(piece.col + size.cols - 1, piece.row + size.rows - 1, grid);
+  return {x: (start.x + end.x) / 2, y: start.y + (piece.level ?? 0),
+    z: (start.z + end.z) / 2, angle: normalizeTurn(piece.turn) * Math.PI / 2};
 }
 
 function rectanglesOverlap(left, right) {
@@ -110,7 +123,7 @@ function sameCell(first, second) {
   return first.col === second.col && first.row === second.row;
 }
 
-function nextPieceId(pieces) {
+export function nextPieceId(pieces) {
   const ids = new Set(pieces.map(piece => piece.id));
   let suffix = 1;
   while (ids.has(`diy-${suffix}`)) suffix++;
@@ -143,12 +156,13 @@ export function placePiece(pieces, candidate, {grid = STUD_GRID, reserved = []} 
     levels = [snapLevel(candidate.level)];
   }
 
-  let blockedByMount = false;
+  let blockedByMount = null;
   let blockedByPiece = false;
   for (const level of levels) {
     const top = level + spec.height;
-    if (keepouts.some(area => level < (area.level ?? 0) + area.height - tolerance && top > (area.level ?? 0) + tolerance)) {
-      blockedByMount = true;
+    const mount = keepouts.find(area => level < (area.level ?? 0) + area.height - tolerance && top > (area.level ?? 0) + tolerance);
+    if (mount) {
+      blockedByMount = mount;
       continue;
     }
     if (neighbors.some(other => level < topLevel(other) - tolerance && top > other.level + tolerance)) {
@@ -161,7 +175,8 @@ export function placePiece(pieces, candidate, {grid = STUD_GRID, reserved = []} 
     if (supported) return {ok: true, piece: {...piece, level}};
   }
 
-  if (blockedByMount) return failure('reserved', '这个位置已留给 Mosaico 安装。');
+  if (blockedByMount) return failure('reserved', blockedByMount.label && blockedByMount.label !== 'Mosaico'
+    ? '这个位置已留给附件安装。' : '这个位置已留给 Mosaico 安装。');
   if (blockedByPiece) return failure('overlap', '组件会与已经拼装的组件重叠。');
   return failure('unsupported', '这一层没有可连接的凸点。');
 }

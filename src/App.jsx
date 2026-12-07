@@ -50,6 +50,8 @@ export default function App() {
   const [appearance, setAppearance] = useState(() => normalizeAppearance(draft.appearance));
   const cad = useMakerCad(appearance.spoiler);
   const [structurePane, setStructurePane] = useState('parameters');
+  const [nativePane, setNativePane] = useState('parameters');
+  const [cadRoof, setCadRoof] = useState(null);
   const [remoteSource, setRemoteSource] = useState(() => normalizeRemoteSource(draft.remoteSource) ?? initialRemoteSource);
   const [plan, setPlan] = useState(initialPlan);
   const [hardware, setHardware] = useState(initialHardware);
@@ -64,21 +66,26 @@ export default function App() {
   const [packing, setPacking] = useState(false);
   const viewer = useRef(null);
   const importer = useRef(null);
-  const building = original && structurePane === 'diy';
+  const pane = original ? structurePane : nativePane;
+  const setPane = original ? setStructurePane : setNativePane;
+  const building = (original || route === 'structure') && pane === 'diy';
   const activeManifest = original ? manifest : cad.model;
   const {bodyLength, bodyWidth, wheelDiameter} = values;
   const studGrid = useMemo(() => roofGridFor({bodyLength, bodyWidth, wheelDiameter}, appearance.expandStuds),
     [bodyLength, bodyWidth, wheelDiameter, appearance.expandStuds]);
-  const diy = useDiy(draft.pieces, building, appearance.mosaico, viewer, studGrid);
+  const originalDiy = useDiy(draft.pieces, original && building, appearance.mosaico, viewer, studGrid);
+  const nativeDiy = useDiy(draft.makerPieces, !original && building, false, viewer,
+    cadRoof?.manifest === cad.model ? cadRoof?.grid ?? null : null);
+  const diy = original ? originalDiy : nativeDiy;
   const changeMosaico = (enabled) => {
-    if (enabled && !diy.canAddMosaico) { setNotice('请先移开 Mosaico 安装区的组件。'); return; }
+    if (enabled && !originalDiy.canAddMosaico) { setNotice('请先移开 Mosaico 安装区的组件。'); return; }
     setAppearance(current => ({...current, mosaico: enabled}));
   };
   useEffect(() => {
     if (transfer) history.replaceState(history.state, '', STATION_HASH);
   }, []);
   function changeRoof(nextValues, expandStuds) {
-    if (!diy.canUseGrid(roofGridFor(nextValues, expandStuds))) {
+    if (!originalDiy.canUseGrid(roofGridFor(nextValues, expandStuds))) {
       setNotice('请先在「自由拼搭」移开依赖扩展凸点的组件。');
       return false;
     }
@@ -113,7 +120,11 @@ export default function App() {
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
-  useEffect(() => { if (manifest) storeDraft({version: 2, values, plan, hardware, appearance, pieces: diy.pieces, remoteSource}); }, [manifest, values, plan, hardware, appearance, diy.pieces, remoteSource]);
+  const {savedPieces: legacyPieces} = originalDiy;
+  const {savedPieces: makerPieces} = nativeDiy;
+  useEffect(() => {
+    if (manifest) storeDraft({version: 2, values, plan, hardware, appearance, pieces: legacyPieces, makerPieces, remoteSource});
+  }, [manifest, values, plan, hardware, appearance, legacyPieces, makerPieces, remoteSource]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 5500);
@@ -121,7 +132,7 @@ export default function App() {
   }, [notice]);
 
   function project() {
-    return {version: 2, source: manifest?.source ?? null, values: getValues(manifest, values), makerCad: cad.projectValues, plan, hardware, appearance, pieces: diy.pieces, remoteSource};
+    return {version: 2, source: manifest?.source ?? null, values: getValues(manifest, values), makerCad: cad.projectValues, plan, hardware, appearance, pieces: legacyPieces, makerPieces, remoteSource};
   }
   async function importFile(file) {
     if (!file || !manifest) return;
@@ -133,7 +144,8 @@ export default function App() {
       const nextValues = getValues(manifest, migrateValues(data));
       cad.load(data.makerCad);
       const nextAppearance = normalizeAppearance(data.appearance);
-      diy.restore(data.pieces, nextAppearance.mosaico, roofGridFor(nextValues, nextAppearance.expandStuds));
+      originalDiy.restore(data.pieces, nextAppearance.mosaico, roofGridFor(nextValues, nextAppearance.expandStuds));
+      nativeDiy.restore(data.makerPieces, false, null);
       setAppearance(nextAppearance);
       setRemoteSource(normalizeRemoteSource(data.remoteSource) ?? initialRemoteSource);
       setValues(nextValues); setPlan(nextPlan); setHardware(nextHardware); setNotice('项目已载入。');
@@ -172,17 +184,18 @@ export default function App() {
     const showAll = building || motion || !selectable || route === 'export';
     return <Vehicle ref={viewer} manifest={activeManifest} cadProgress={original ? null : cad.previewProgress}
       viewPreset={view}
-      values={values} appearance={appearance} studGrid={studGrid} pieces={diy.pieces}
+      values={values} appearance={appearance} studGrid={diy.grid} pieces={diy.pieces}
       diy={building ? diy.scene : null} selected={selectable && !building ? selected : null}
       hidden={showAll ? [] : hidden} exploded={(original || route === 'structure') && !building ? exploded : 0}
       grid={grid} motion={motion} assemblyFrame={assemblyFrame} onSelect={selectable ? setSelected : undefined}
-      onReady={setReady} onLengthRendered={route === 'structure' ? setRenderedLength : undefined}/>;
+      onReady={setReady} onLengthRendered={route === 'structure' ? setRenderedLength : undefined}
+      onCadRoof={(manifest, grid) => setCadRoof(previous => previous?.manifest === manifest ? previous : {manifest, grid})}/>;
   }
   const sourceName = activeManifest?.source?.name ?? (original ? '舵机小车.f3z' : cadModelName);
   const activePart = activeManifest?.parts.find(item => item.id === selected);
   useEffect(() => {setHidden([]); setSelected(null); setReady(0);}, [activeManifest]);
   const selectView = (id) => {setView(id); viewer.current?.view(id);};
-  const panelTabs = <nav className="local-tabs structure-tabs" aria-label={t("结构工作区")}>{[['parameters', t("结构参数")], ['diy', t("自由拼搭")]].map(([id, title]) => <button key={id} className={structurePane === id ? 'active' : ''} aria-pressed={structurePane === id} onClick={() => setStructurePane(id)}>{t(title)}</button>)}</nav>;
+  const panelTabs = <nav className="local-tabs structure-tabs" aria-label={t("结构工作区")}>{[['parameters', '结构参数'], ['diy', '自由拼搭']].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => setPane(id)}>{t(title)}</button>)}</nav>;
   const mosaicoToggle = <label className="mosaico-toggle"><span><b>{t("加装 Mosaico")}</b><small>{t("随三维装配导出")}</small></span><input type="checkbox" role="switch" checked={appearance.mosaico} onChange={event => changeMosaico(event.target.checked)}/></label>;
   const studToggle = <label className="mosaico-toggle"><span><b>{t("随车身扩展凸点")}</b><small>{appearance.expandStuds ? studGrid.extraStuds.length ? t("已新增 {0} 个 · 间距 8 mm", studGrid.extraStuds.length) : t("拉长或加宽车身后自动增加") : t("当前显示原车凸点")}</small></span><input type="checkbox" role="switch" checked={appearance.expandStuds} onChange={event => changeRoof(values, event.target.checked)}/></label>;
   return <div className={'app route-' + (original ? 'structure' : route)}>
@@ -223,7 +236,8 @@ export default function App() {
           {!!manifest?.parameters?.length && <details open className="native-parameters"><summary>{t("Fusion 原始参数")}</summary><dl>{manifest.parameters.map((p, i) => <div key={p.id ?? i}><dt title={p.name}>{t(p.label ?? p.name)}</dt><dd title={p.expression}>{p.expression ?? `${p.value} ${p.unit ?? ''}`}</dd></div>)}</dl></details>}
           {activePart && <div className="part-detail"><h3>{t(activePart.name)}</h3><p className="hint">{activePart.path}</p>{activePart.min && activePart.max && <p className="mono">{activePart.max.map((x, i) => (x - activePart.min[i]).toFixed(1)).join(' × ')} mm</p>}</div>}
           <a className="cad-legacy" href="#structure">{t("返回 SophiAtom")}</a><a className="primary rail-cta" href="#motion"><Code size={17}/>{t("进入运动与代码") + " "}<CaretRight size={14}/></a></>}
-        </div></> : <div className="inspector-body"><CadPanel cad={cad} /></div>}
+        </div></> : <><div className="rail-heading">{panelTabs}</div>
+          <div className="inspector-body">{building ? <DiyInspector diy={diy}/> : <CadPanel cad={cad}/>}</div></>}
       </aside>
     </main>}
 
