@@ -9,16 +9,17 @@ async function loadAsset(url) {
   return response.arrayBuffer();
 }
 
-export async function browserCadRequest(type, values, manifest) {
-  let assets;
-  if (!worker) {
-    try {
+export async function browserCadRequest(type, values, {manifest, spoilerUrl} = {}) {
+  let assets, spoiler;
+  try {
+    if (spoilerUrl) spoiler = await loadAsset(spoilerUrl);
+    if (!worker) {
       const [wasm, source] = await Promise.all([loadAsset(wasmUrl), loadAsset(sourceUrl)]);
       assets = {wasm, source};
       worker = new Worker(new URL('./browserCad.worker.mjs', import.meta.url), {type: 'module'});
-    } catch (error) {
-      throw Object.assign(new Error('CAD_BROWSER_UNAVAILABLE'), {detail: error.message});
     }
+  } catch (error) {
+    throw Object.assign(new Error('CAD_BROWSER_UNAVAILABLE'), {detail: error.message});
   }
   return new Promise((resolve, reject) => {
     const active = worker;
@@ -43,6 +44,8 @@ export async function browserCadRequest(type, values, manifest) {
     }
     active.addEventListener('message', onMessage);
     active.addEventListener('error', onWorkerError);
-    active.postMessage({type, values, manifest, assets}, assets ? [assets.wasm, assets.source] : []);
+    const transfers = assets ? [assets.wasm, assets.source] : [];
+    if (spoiler) transfers.push(spoiler);
+    active.postMessage({type, values, manifest, assets, spoiler}, transfers);
   });
 }

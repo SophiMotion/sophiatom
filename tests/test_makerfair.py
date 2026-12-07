@@ -31,7 +31,9 @@ class ExportTest(unittest.TestCase):
             wheel = part(output, 'front_wheel:1')
             lid = part(output, 'top_plate:1')
             self.assertEqual(output.name, 'SophiAtom')
-            self.assertEqual(len(output.children), 17)
+            self.assertEqual(len(output.children), 18)
+            self.assertTrue(part(output, 'MOSAICO').isValid())
+            self.assertFalse(any(child.name == 'Spoiler' for child in output.children))
             for obj in (base, axle, wheel, lid):
                 self.assertTrue(obj.isValid())
                 self.assertEqual(len(obj.Solids()), 1)
@@ -72,7 +74,7 @@ class ExportTest(unittest.TestCase):
             target = Path(work) / 'SophiAtom.step'
             generate(SOURCE, target, values)
             output = load_source(target)
-            self.assertEqual(len(output.children), 17)
+            self.assertEqual(len(output.children), 18)
             base = part(output, 'Base_level_1:1')
             self.assertTrue(base.isValid())
             bounds = base.BoundingBox()

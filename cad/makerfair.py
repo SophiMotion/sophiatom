@@ -30,6 +30,7 @@ TOL = 1e-6
 STUD_RADIUS = 2.4
 STUD_HEIGHT = 1.8
 TOP_Y = -21.512655575311
+DECK_SURFACE = 37
 
 
 class CadGeometryError(ValueError):
@@ -121,7 +122,7 @@ def chassis_part(node, kind, values, dx, dl, dz):
     geometry = bool(dx or dl)
     change_pattern = kind == "top_plate" and (geometry or any(values[key] != DEFAULTS[key] for key in ("circle_row","corcle_collumn")))
     if change_pattern:
-        shape = shape.intersect(region(2, -EDGE, 35))
+        shape = shape.intersect(region(2, -EDGE, DECK_SURFACE))
     if geometry:
         shape = stretch(shape, 0, 25.15, dx)
         shape = stretch(shape, 0, -25.15, dx, keep_high=True)
@@ -129,7 +130,7 @@ def chassis_part(node, kind, values, dx, dl, dz):
     if kind == "Base_level_1" and dz:
         shape = stretch(shape, 2, 12.25, dz)
     if change_pattern:
-        shape = upper_plate(shape, values, dl, 35)
+        shape = upper_plate(shape, values, dl, DECK_SURFACE)
     if kind != "Base_level_1" and dz:
         shape = shape.translate((0, 0, dz))
     return shape
@@ -198,6 +199,8 @@ def generate(source, destination, values):
         if kind in CHASSIS:
             node.obj = solid(chassis_part(node, kind, values, dx, dl, dz), node.name)
             node.loc = cq.Location()
+        elif kind == "MOSAICO" and dz:
+            node.loc = cq.Location(cq.Vector(0, 0, dz)) * node.loc
         elif kind == "Front_axis" and dx:
             axle = stretch(node.obj, 0, 12, dx)
             node.obj = solid(stretch(axle, 0, -12, dx, keep_high=True), node.name)

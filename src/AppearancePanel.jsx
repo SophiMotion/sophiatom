@@ -1,11 +1,11 @@
 import {PuzzlePiece} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
 import {makerPaintZones} from './makerAppearance.mjs';
-import {bodyColors, tireColors} from './project.mjs';
+import {bodyColors, modelAssetUrl, tireColors} from './project.mjs';
 import PaintControl from './PaintControl.jsx';
 import './appearancePanel.css';
 
-export default function AppearancePanel({scene, colors, setColor}) {
+export default function AppearancePanel({scene, colors, setColor, spoiler, spoilerMounted, setSpoiler}) {
   const {t} = useLanguage();
   return <main className="appearance-page">
     <h1>{t('外观与附件')}</h1>
@@ -25,7 +25,14 @@ export default function AppearancePanel({scene, colors, setColor}) {
           <PuzzlePiece size={22} aria-hidden="true"/>
           <div>
             <h2 id="accessory-attachments">{t('附件安装')}</h2>
-            <p>{t('添加附件后，可在此选择并安装到小车上。')}</p>
+            {spoiler && <>
+              <label className="mosaico-toggle">
+                <span><b>{t('尾翼')}</b><small>{t('安装在车身后部')}</small></span>
+                <input type="checkbox" role="switch" checked={spoilerMounted}
+                  onChange={event => setSpoiler(event.target.checked)}/>
+              </label>
+              <a href={modelAssetUrl(spoiler.step, spoiler.sha256)} download={spoiler.step}>{t('下载尾翼 STEP')}</a>
+            </>}
           </div>
         </section>
       </div>

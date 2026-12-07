@@ -2,6 +2,7 @@ import {bodyParameters} from './customizeBody.mjs';
 import {normalizeMakerColors, normalizePaintColor} from './makerAppearance.mjs';
 
 export const base = import.meta.env?.BASE_URL ?? './';
+export const modelAssetUrl = (file, version) => base + 'model/' + file + (version ? '?v=' + version : '');
 export const routes = ['structure', 'assembly', 'appearance', 'motion', 'export', 'original'];
 export function getValues(manifest, supplied = {}) {
   const result = {};
@@ -29,6 +30,7 @@ export function normalizeAppearance(input) {
     makerColors: normalizeMakerColors(input?.makerColors),
     expandStuds: input?.expandStuds !== false,
     mosaico: input?.mosaico === true,
+    spoiler: input?.spoiler === true,
   };
 }
 export function saveFile(name, data, type = 'application/octet-stream') {

@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowsClockwise, DownloadSimple} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
-import {base, saveFile} from './project.mjs';
-import {cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadValues, validateCadValues} from './makerCad.mjs';
+import {modelAssetUrl, saveFile} from './project.mjs';
+import {cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadValues, validateCadValues, withSpoiler} from './makerCad.mjs';
 import {browserCadRequest} from './browserCad.mjs';
 
 const storageKey = 'servo-car-studio-makerfair-v1';
@@ -48,11 +48,11 @@ async function requestModel(values, source) {
 }
 
 function requestStep(model) {
-  return fetch(model.stepUrl ?? base + 'model/' + model.step);
+  return fetch(model.stepUrl ?? modelAssetUrl(model.step, model.source.sha256));
 }
 
 
-export function useMakerCad() {
+export function useMakerCad(spoilerMounted) {
   const [stock, setStock] = useState(null);
   const [result, setResult] = useState(null);
   const [inputs, setInputs] = useState(readCadValues);
@@ -67,7 +67,7 @@ export function useMakerCad() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(base + 'model/' + cadModelName + '.json', {signal: controller.signal}).then(response => {
+    fetch(modelAssetUrl(cadModelName + '.json'), {signal: controller.signal, cache: 'no-cache'}).then(response => {
       if (!response.ok) throw new Error('无法加载 SophiAtom CAD 模型。');
       return response.json();
     }).then(setStock).catch(cause => {
@@ -100,6 +100,8 @@ export function useMakerCad() {
   }, [inputs]);
   const {values} = validation;
   const model = result ?? stock;
+  const spoiler = stock?.spoiler;
+  const previewModel = useMemo(() => withSpoiler(model, spoilerMounted && spoiler), [model, spoilerMounted, spoiler]);
   const activeValues = model?.values ?? cadDefaults;
   const dirty = !sameValues(inputs, activeValues);
   const currentFailure = failure?.inputs === inputs ? failure : null;
@@ -138,13 +140,14 @@ export function useMakerCad() {
       if (!matches) {
         if (localCad) generated = await requestModel(values, stock.source);
         else {
-          const preview = await browserCadRequest('preview', values, {parts: stock.parts, wheels: stock.wheels});
+          const preview = await browserCadRequest('preview', values, {manifest: {parts: stock.parts, wheels: stock.wheels}});
           generated = {...stock, ...preview, values, browserCad: true};
         }
       }
       if (download) {
-        if (generated.browserCad) {
-          const bytes = await browserCadRequest('download', values);
+        const spoilerUrl = spoilerMounted && spoiler ? modelAssetUrl(spoiler.step, spoiler.sha256) : null;
+        if (generated.browserCad || spoilerUrl) {
+          const bytes = await browserCadRequest('download', values, {spoilerUrl});
           saveFile(cadStepFilename, bytes, 'model/step');
         } else {
           let response = await requestStep(generated);
@@ -169,7 +172,7 @@ export function useMakerCad() {
       running.current = false;
       setOperation(null);
     }
-  }, [stock, model, values, localCad]);
+  }, [stock, model, values, localCad, spoilerMounted, spoiler]);
 
   useEffect(() => {
     if (!pendingPreview || operation) return;
@@ -178,7 +181,7 @@ export function useMakerCad() {
   }, [pendingPreview, operation, waitingForEngine, build]);
 
   return {
-    model, inputs, dirty, online, localCad,
+    model: previewModel, spoiler, inputs, dirty, online, localCad,
     previewProgress: pendingPreview ? (operation ? "正在更新 CAD 模型…" : "等待更新 CAD 模型…") : null,
     projectValues: values ?? activeValues,
     error: loadError ?? validation.error ?? currentFailure,

@@ -40,12 +40,23 @@ export const assemblySteps = [
   },
   {
     title: '顶板',
-    detail: '将顶板对准上方的安装位置，查看完整装配。',
+    detail: '将顶板的开槽对准车身前端，再把顶板放到中层底盘上。',
     parts: [['top_plate', 0, .042]],
+  },
+  {
+    title: '安装 Mosaico',
+    detail: '将 Mosaico 从上方插入顶板前端的开槽。',
+    parts: [['mosaico', 0, .055]],
   },
 ];
 
-const placements = new Map(assemblySteps.flatMap(({parts}, step) =>
+export const assemblyStepsWithSpoiler = [...assemblySteps, {
+  title: '安装尾翼',
+  detail: '将尾翼放到顶板后部的安装位置。',
+  parts: [['spoiler', 0, .045]],
+}];
+
+const placements = new Map(assemblyStepsWithSpoiler.flatMap(({parts}, step) =>
   parts.map(([name, delay, distance, sideways]) => [name, {step, delay, distance, sideways}])));
 
 export function assemblyTimeline(parts) {

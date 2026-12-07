@@ -14,6 +14,27 @@ export const cadParameters = [
 ];
 export const cadDefaults = Object.freeze(Object.fromEntries(cadParameters.map(({name, default: value}) => [name, value])));
 
+export function spoilerShift(values) {
+  return [0, values.height_base_1 - cadDefaults.height_base_1, values.length_base_1 - cadDefaults.length_base_1];
+}
+
+export function withSpoiler(model, spoiler) {
+  if (!model || !spoiler) return model;
+  const {part} = spoiler;
+  const shift = spoilerShift(model.values);
+  return {
+    ...model,
+    spoiler,
+    accessoryGlb: spoiler.glb,
+    parts: [...model.parts, {
+      ...part,
+      min: part.min.map((value, axis) => value + shift[axis]),
+      max: part.max.map((value, axis) => value + shift[axis]),
+    }],
+    cadShifts: {...model.cadShifts, [part.id]: shift},
+  };
+}
+
 export function validateCadValues(input) {
   if (!input || typeof input !== 'object' || Object.keys(input).length !== cadParameters.length) {
     throw new RangeError('请填写所有可编辑的 Fusion 参数。');

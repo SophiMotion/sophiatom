@@ -2,7 +2,7 @@
 
 On GitHub Pages, the CAD editor runs Open Cascade in a browser worker. Edits rebuild the solid geometry automatically and **Download STEP** exports the current assembly on the device. The first edit loads the CAD engine and the stock model. The workshop server uses the local CadQuery runtime when it is available.
 
-Sophi atom edits dimensions and exports STEP solids through CadQuery and Open Cascade on this computer. The V2 preview uses the supplied IGES. The stock STEP converts the same 17 components to STEP. The circuit board was healed during conversion and retains its 176 solids. Vite expands the stored STEP archive when it starts or builds, making the standard STEP available to the website and the local CAD engine. Modified parts use a local parametric reconstruction of the same assembly. Unaffected parts, the electronic components, and the wheel mounting interfaces come from the supplied STEP. Exported STEP files contain solid geometry. Save the project JSON to keep the editable values.
+The V5 preview and stock STEP share the 18 basic parts from the Fusion IGES, including Mosaico. The circuit board was healed during conversion and retains its 176 solids. **Appearance → Accessory attachments** mounts the separate spoiler on the rear of the car. Assembly downloads include the spoiler when mounted, and the accessory card also offers its own STEP. Vite expands the stock STEP archive for the website and local CAD engine. Save the project JSON to keep the editable values and spoiler selection.
 
 From the project folder on Windows, install the local CAD runtime once:
 

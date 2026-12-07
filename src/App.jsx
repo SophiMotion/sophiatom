@@ -31,7 +31,7 @@ const views = [
   ['right', 'Right', '右视图'],
 ];
 const sections = [['structure', Cube, '结构参数'], ['assembly', Stack, '装配'], ['appearance', PaintBrush, '外观'], ['motion', Code, '运动与代码'], ['export', BoxArrowDown, '项目导出']];
-const groupNames = {drive: '车轮与舵机', structure: '底盘与上装', power: '电池与供电', electronics: '电路板'};
+const groupNames = {drive: '车轮与舵机', structure: '底盘与上装', power: '电池与供电', electronics: '电路板', accessories: '附件'};
 const roofGridFor = (values, enabled) => {
   const {lengthTravel, widthTravel} = shellTravelFor(values);
   return createRoofGrid(lengthTravel * 1000, widthTravel * 1000, enabled);
@@ -40,7 +40,6 @@ const roofGridFor = (values, enabled) => {
 export default function App() {
   const {language, t} = useLanguage();
   const [route, setRoute] = useState(currentRoute);
-  const cad = useMakerCad();
   const original = route === 'original';
   const [manifest, setManifest] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -49,6 +48,7 @@ export default function App() {
     return {...saved, ...getValues(null, saved)};
   });
   const [appearance, setAppearance] = useState(() => normalizeAppearance(draft.appearance));
+  const cad = useMakerCad(appearance.spoiler);
   const [structurePane, setStructurePane] = useState('parameters');
   const [remoteSource, setRemoteSource] = useState(() => normalizeRemoteSource(draft.remoteSource) ?? initialRemoteSource);
   const [plan, setPlan] = useState(initialPlan);
@@ -230,6 +230,8 @@ export default function App() {
     {route === 'assembly' && <main><AssemblyGuide manifest={activeManifest} ready={ready > 0} scene={model}/></main>}
 
     {route === 'appearance' && <AppearancePanel scene={model} colors={appearance.makerColors}
+      spoiler={cad.spoiler} spoilerMounted={appearance.spoiler}
+      setSpoiler={spoiler => setAppearance(current => ({...current, spoiler}))}
       setColor={(id, color) => setAppearance(current => ({...current, makerColors: {...current.makerColors, [id]: color}}))}/>}
 
     {route === 'motion' && <main><Motion plan={plan} setPlan={setPlan} hardware={hardware} setHardware={setHardware} scene={model} remoteSource={remoteSource} setRemoteSource={setRemoteSource} nativeCad/></main>}

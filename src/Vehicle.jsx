@@ -5,7 +5,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {base, adjustmentDelta} from './project.mjs';
+import {adjustmentDelta, modelAssetUrl} from './project.mjs';
 import {createBodyCustomizer} from './customizeBody.mjs';
 import {createMakerPaint} from './makerAppearance.mjs';
 import {cellToWorld, STUD_GRID, topLevel, worldToCell} from './diy.mjs';
@@ -261,10 +261,21 @@ export default forwardRef(function Vehicle(props, ref) {
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     resize();
-    new GLTFLoader().load(manifest.glbUrl ?? (base + 'model/' + manifest.glb), (asset) => {
-      if (cancelled) { disposeModel(asset.scene); return; }
+    const loader = new GLTFLoader();
+    async function loadCar() {
+      const asset = await loader.loadAsync(manifest.glbUrl ?? modelAssetUrl(manifest.glb, manifest.source?.sha256));
       const car = asset.scene;
-      if (manifest.browserCad) applyCadGeometry(car, manifest);
+      try {
+        if (!cancelled && manifest.accessoryGlb) {
+          const accessory = await loader.loadAsync(modelAssetUrl(manifest.accessoryGlb, manifest.spoiler?.sha256));
+          car.add(...accessory.scene.children.slice());
+        }
+      } catch (error) {
+        disposeModel(car);
+        throw error;
+      }
+      if (cancelled) { disposeModel(car); return; }
+      if (manifest.browserCad || manifest.accessoryGlb) applyCadGeometry(car, manifest);
       car.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(car);
       state.center = box.getCenter(new THREE.Vector3());
@@ -309,7 +320,8 @@ export default forwardRef(function Vehicle(props, ref) {
       state.setView(latest.current.viewPreset ?? 'iso');
       setStatus('');
       latest.current.onReady?.(state.parts.size);
-    }, undefined, () => { if (!cancelled) setStatus('装配网格加载失败，请重新打开工作台。'); });
+    }
+    void loadCar().catch(() => { if (!cancelled) setStatus('装配网格加载失败，请重新打开工作台。'); });
 
     const pointer = new THREE.Vector2();
     const raycaster = new THREE.Raycaster();

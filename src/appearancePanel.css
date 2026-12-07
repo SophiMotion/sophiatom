@@ -60,10 +60,19 @@
   color: var(--muted);
 }
 
-.accessory-card p {
-  margin-top: 5px;
-  line-height: 1.5;
-  color: var(--muted);
+.accessory-card > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.accessory-card .mosaico-toggle {
+  margin-bottom: 0;
+}
+
+.accessory-card a {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 12px;
 }
 
 @media (max-width: 760px) {

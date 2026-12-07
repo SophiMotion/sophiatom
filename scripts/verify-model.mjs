@@ -43,6 +43,16 @@ const nativeScene = JSON.parse(nativeMesh.toString('utf8', 20, 20 + nativeMesh.r
 const nativeIds = new Set(nativeScene.nodes.map(node => node.name));
 assert.ok(native.parts.every(part => nativeIds.has(part.id)));
 assert.ok(native.wheels.every(wheel => wheel.parts.every(id => nativeIds.has(id))));
+assert.equal(native.source.revision, 'V5');
+assert.equal(native.parts.length, 18);
+assert.ok(native.parts.some(part => part.name === 'Mosaico'));
+assert.ok(!nativeIds.has(native.spoiler.part.id));
+const spoilerMesh = await readFile(new URL(native.spoiler.glb, model));
+assert.equal(spoilerMesh.toString('ascii', 0, 4), 'glTF');
+const spoilerScene = JSON.parse(spoilerMesh.toString('utf8', 20, 20 + spoilerMesh.readUInt32LE(12)));
+assert.ok(spoilerScene.nodes.some(node => node.name === native.spoiler.part.id));
+const spoilerStep = await readFile(new URL(native.spoiler.step, model));
+assert.equal(createHash('sha256').update(spoilerStep).digest('hex'), native.spoiler.sha256);
 const nativeStep = gunzipSync(await readFile(new URL('../cad/' + native.step + '.gz', import.meta.url)));
 assert.equal(createHash('sha256').update(nativeStep).digest('hex'), native.source.sha256);
-console.log(`${native.source.name} ${native.source.revision} verified with ${native.parts.length} CAD parts`);
+console.log(`${native.source.name} ${native.source.revision} verified with ${native.parts.length} CAD parts and an optional spoiler`);

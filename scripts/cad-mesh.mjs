@@ -7,13 +7,14 @@ const labels = {
   rear_wheel: '后轮', servo_ear: '舵机连接片',
   front_wheel_bearing_1: '前轮轴承 1', front_wheel_bearing_2: '前轮轴承 2',
   front_wheel: '前轮', middle_base: '中层底座', top_plate: '顶板',
+  MOSAICO: 'Mosaico',
 };
 globalThis.FileReader = class {
   readAsArrayBuffer(blob) { blob.arrayBuffer().then(data => {this.result=data;this.onloadend?.();}); }
 };
 let occt;
 
-export async function buildCadPreview(bytes) {
+export async function buildCadPreview(bytes, {partIdPrefix = 'fusion-'} = {}) {
   occt ??= createOcctLoader();
   const loader = await occt;
   const model = loader.ReadStepFile(bytes, {linearUnit: 'millimeter', linearDeflectionType: 'absolute_value', linearDeflection: 0.06, angularDeflection: 0.3});
@@ -34,10 +35,10 @@ export async function buildCadPreview(bytes) {
     const hierarchy = [...parent, node.name].filter(Boolean);
     if (node.meshes.length) {
       const component = hierarchy.map(name => name.replace(/:\d+$/, '')).find(name => Object.hasOwn(labels, name)) ?? node.name;
-      const electronics = hierarchy.some(name => name.includes('PCB'));
+      const electronics = component === 'MOSAICO' || hierarchy.some(name => name.includes('PCB'));
       const group = electronics ? 'electronics' : /wheel|axis|servo/i.test(component) ? 'drive' : 'structure';
       const name = labels[component] ?? node.name.split('~')[0] ?? 'CAD';
-      const id = 'fusion-' + (manifest.parts.length + 1);
+      const id = partIdPrefix + (manifest.parts.length + 1);
       const part = new THREE.Group();part.name=id;
       for (const index of node.meshes) {
         const data = model.meshes[index];

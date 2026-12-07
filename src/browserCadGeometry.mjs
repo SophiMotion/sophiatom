@@ -1,11 +1,12 @@
 import {BooleanOp} from 'occt-wasm';
-import {cadDefaults, cadModelName, validateCadValues} from './makerCad.mjs';
+import {cadDefaults, cadModelName, spoilerShift, validateCadValues} from './makerCad.mjs';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const zero = {x: 0, y: 0, z: 0};
 const limit = 350;
 const tolerance = 1e-6;
+const deckSurface = 37;
 const chassis = new Set(['Base_level_1', 'middle_base', 'top_plate']);
 const frontParts = new Set(['front_wheel_bearing_1', 'front_wheel_bearing_2', 'front_wheel']);
 const rearParts = new Set(['Mini_servo', 'servo_ear', 'rear_wheel']);
@@ -21,7 +22,7 @@ export function openStockCad(kernel, step) {
       const kind = name.replace(/:\d+$/, '');
       return {name, kind, shape, matrix, color: hasColor ? color : undefined};
     });
-    if (parts.length !== 17) throw new Error('CAD_EXPORT_FAILED');
+    if (parts.length !== 18 || !parts.some(part => part.kind === 'MOSAICO')) throw new Error('CAD_EXPORT_FAILED');
     return parts;
   } finally {
     doc.close();
@@ -89,13 +90,13 @@ function upperPlate(kernel, plate, values, lengthDelta) {
     const x = row * 8;
     for (const offset of offsets) {
       const y = center + offset;
-      const probes = [{x, y, z: 34.95}];
+      const probes = [{x, y, z: deckSurface - .05}];
       for (let i = 0; i < 8; i++) {
         const angle = i * Math.PI / 4;
-        probes.push({x: x + 2.55 * Math.cos(angle), y: y + 2.55 * Math.sin(angle), z: 34.95});
+        probes.push({x: x + 2.55 * Math.cos(angle), y: y + 2.55 * Math.sin(angle), z: deckSurface - .05});
       }
       if (probes.every(point => kernel.containsPoint(plate, point, tolerance))) {
-        studs.push(cylinder(kernel, 2.4, 1.83, 34.97, x, y));
+        studs.push(cylinder(kernel, 2.4, 1.83, deckSurface - .03, x, y));
       }
     }
   }
@@ -108,7 +109,7 @@ function chassisPart(kernel, part, values, dx, dl, dz) {
   let shape = kernel.located(part.shape, matrix);
   const newPattern = kind === 'top_plate' && (dx || dl ||
     values.circle_row !== cadDefaults.circle_row || values.corcle_collumn !== cadDefaults.corcle_collumn);
-  if (newPattern) shape = kernel.intersect(shape, region(kernel, 2, -limit, 35));
+  if (newPattern) shape = kernel.intersect(shape, region(kernel, 2, -limit, deckSurface));
   if (dx || dl) {
     shape = stretch(kernel, shape, 0, 25.15, dx);
     shape = stretch(kernel, shape, 0, -25.15, dx, true);
@@ -174,6 +175,10 @@ export function buildBrowserAssembly(kernel, stockParts, input) {
     } else if (kind === 'Front_axis' && dx) {
       shape = solid(kernel, stretch(kernel, stretch(kernel, shape, 0, 12, dx), 0, -12, dx, true), part.name);
       rebuilt = true;
+    } else if (kind === 'MOSAICO' && dz) {
+      shift[2] = dz;
+      matrix = matrix.slice();
+      matrix[11] += dz;
     } else if (frontParts.has(kind) || rearParts.has(kind)) {
       const rear = rearParts.has(kind);
       const sign = matrix[3] > 0 ? 1 : -1;
@@ -190,6 +195,16 @@ export function buildBrowserAssembly(kernel, stockParts, input) {
     }
     return {...part, shape, matrix, shift, rebuilt};
   });
+}
+
+export function mountedSpoiler(kernel, step, values) {
+  const shape = solid(kernel, kernel.importStep(step), 'Spoiler');
+  const [x, height, length] = spoilerShift(values);
+  const matrix = identity.slice();
+  matrix[3] += x;
+  matrix[7] -= length;
+  matrix[11] += height;
+  return {name: 'Spoiler', shape, matrix};
 }
 
 export function exportBrowserStep(kernel, parts) {

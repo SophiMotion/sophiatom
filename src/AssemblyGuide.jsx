@@ -1,11 +1,10 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowCounterClockwise, CaretLeft, CaretRight, Check, Pause, Play} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
-import {assemblyFrame, assemblySteps, assemblyTimeline} from './assemblyGuide.mjs';
+import {assemblyFrame, assemblySteps, assemblyStepsWithSpoiler, assemblyTimeline} from './assemblyGuide.mjs';
 import './assemblyGuide.css';
 
 const durationPerStep = 1700;
-const stepCount = assemblySteps.length;
 
 export default function AssemblyGuide({manifest, ready, scene}) {
   const {t} = useLanguage();
@@ -14,8 +13,10 @@ export default function AssemblyGuide({manifest, ready, scene}) {
   const animation = useRef(0);
   const timeline = useMemo(() => assemblyTimeline(manifest?.parts ?? []), [manifest]);
   const frame = useMemo(() => assemblyFrame(timeline, position), [timeline, position]);
+  const steps = manifest?.accessoryGlb ? assemblyStepsWithSpoiler : assemblySteps;
+  const stepCount = steps.length;
   const index = Math.min(Math.floor(position), stepCount - 1);
-  const step = assemblySteps[index];
+  const step = steps[index];
 
   useEffect(() => () => cancelAnimationFrame(animation.current), []);
 
@@ -86,7 +87,7 @@ export default function AssemblyGuide({manifest, ready, scene}) {
           <p>{t(step.detail)}</p>
         </div>
         <ol className="assembly-steps">
-          {assemblySteps.map(({title}, number) => <li key={title}>
+          {steps.map(({title}, number) => <li key={title}>
             <button type="button" disabled={!ready} onClick={() => moveTo(number)}
               aria-current={number === index ? 'step' : undefined}>
               <span className="assembly-step-number" aria-hidden="true">
