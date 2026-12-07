@@ -59,6 +59,7 @@ export default function App() {
   const [grid, setGrid] = useState(true);
   const [view, setView] = useState('iso');
   const [ready, setReady] = useState(0);
+  const [renderedLength, setRenderedLength] = useState(null);
   const [notice, setNotice] = useState('');
   const [packing, setPacking] = useState(false);
   const viewer = useRef(null);
@@ -175,7 +176,7 @@ export default function App() {
       diy={building ? diy.scene : null} selected={selectable && !building ? selected : null}
       hidden={showAll ? [] : hidden} exploded={(original || route === 'structure') && !building ? exploded : 0}
       grid={grid} motion={motion} assemblyFrame={assemblyFrame} onSelect={selectable ? setSelected : undefined}
-      onReady={setReady}/>;
+      onReady={setReady} onLengthRendered={route === 'structure' ? setRenderedLength : undefined}/>;
   }
   const sourceName = activeManifest?.source?.name ?? (original ? '舵机小车.f3z' : cadModelName);
   const activePart = activeManifest?.parts.find(item => item.id === selected);
@@ -195,7 +196,10 @@ export default function App() {
     {(route === 'structure' || original) && <main className="structure-layout">
       {building ? <DiyLibrary diy={diy}/> : <PartTree manifest={activeManifest} selected={selected} setSelected={setSelected} hidden={hidden} setHidden={setHidden}/>}
       <section className="scene-panel" aria-label={building ? t("自由拼搭三维区域") : t("装配预览")} {...(building ? diy.dropHandlers : {})}>
-        <div className="scene-head"><div><h1>{building ? t("自由拼搭") : original ? t("舵机小车") : sourceName}</h1>{original && <div className="scene-source">{building ? t("原车凸点底架") : t(sourceName)}</div>}</div>
+        <div className="scene-head"><div><h1>{building ? t("自由拼搭") : original ? t("舵机小车") : sourceName}</h1>{original && <div className="scene-source">{building ? t("原车凸点底架") : t(sourceName)}</div>}
+          {!original && ready > 0 && renderedLength != null && <div className="scene-source" aria-live="polite">
+            {t("预览底座长度 {0} mm", renderedLength)}
+          </div>}</div>
           <div className="view-tools"><div className="segmented">{views.map(([id, label, chinese]) => (
             <button type="button" className={view === id ? 'active' : ''} key={id} aria-pressed={view === id}
               title={language === 'zh-CN' ? chinese : undefined} onClick={() => selectView(id)}>

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3} from 'three';
-import {createLengthPreview} from '../src/makerLengthPreview.mjs';
+import {createLengthPreview, fitLengthHalf} from '../src/makerLengthPreview.mjs';
 
 const part = (component, id) => ({id, path: 'SophiAtom › ' + component});
 
@@ -26,6 +26,7 @@ test('length preview anchors the front and moves the rear without changing the s
   assert.ok(Math.abs(front.z + .025) < 1e-6);
   assert.ok(Math.abs(back.z - .175) < 1e-6);
   assert.ok(Math.abs(geometry.getAttribute('position').getZ(2) - .049) < 1e-6);
+  assert.equal(preview.measure(), 200);
   assert.equal(preview.rearOffset('rear'), .106);
   assert.equal(preview.rearOffset('front'), 0);
   assert.equal(preview.rearOffset('board'), 0);
@@ -35,4 +36,13 @@ test('length preview anchors the front and moves the rear without changing the s
   assert.equal(preview.rearOffset('rear'), 0);
   preview.dispose();
   geometry.dispose();
+});
+
+test('a 150 mm right view keeps the original zoom when it still fits', () => {
+  const baseline = .076;
+  const size = {x:.105, y:.045, z:.156};
+  const rightView = [0,0,-1,0, 0,1,0,0, 1,0,0,0, 0,0,0,1];
+  assert.equal(fitLengthHalf(baseline,size,rightView,1.4),baseline);
+  const narrow = fitLengthHalf(baseline,size,rightView,.7);
+  assert.ok(narrow >= size.z / 2 && narrow < .09);
 });

@@ -8,7 +8,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {base, adjustmentDelta} from './project.mjs';
 import {createBodyCustomizer} from './customizeBody.mjs';
 import {createMakerPaint} from './makerAppearance.mjs';
-import {createLengthPreview} from './makerLengthPreview.mjs';
+import {createLengthPreview, fitLengthHalf} from './makerLengthPreview.mjs';
 import {cellToWorld, STUD_GRID, topLevel, worldToCell} from './diy.mjs';
 import {createDiyMesh} from './diyMeshes.mjs';
 import {createMosaico, MOSAICO_SLOT} from './mosaico.mjs';
@@ -208,8 +208,16 @@ export default forwardRef(function Vehicle(props, ref) {
     let displayedProps = null;
     let fitKey = '';
     let fittedLength = 0;
+    let measuredOffset;
     function fitProjection(width, height) {
-      const span = half / Math.min(width / height, 1);
+      const aspect = width / height;
+      let extent = half;
+      if (fittedLength) {
+        camera.updateMatrixWorld();
+        const {x, y, z} = state.stockSize;
+        extent = fitLengthHalf(half, {x, y, z: z + fittedLength}, camera.matrixWorld.elements, aspect);
+      }
+      const span = extent / Math.min(aspect, 1);
       camera.left = -span * width / height;
       camera.right = -camera.left;
       camera.top = span;
@@ -231,8 +239,8 @@ export default forwardRef(function Vehicle(props, ref) {
       camera.position.copy(target).addScaledVector(new THREE.Vector3(...dir), Math.max(half * 4, .4));
       camera.zoom = 1;
       controls.target.copy(target);
-      camera.updateProjectionMatrix();
       controls.update();
+      fitProjection(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
       dirty = true;
     }};
     current.current = state;
@@ -352,8 +360,6 @@ export default forwardRef(function Vehicle(props, ref) {
           controls.target.z += shift;
           camera.position.z += shift;
           state.viewCenter.z += shift;
-          const {x, y, z} = state.stockSize;
-          half = Math.max(x, y, z + offset, .025) * (displayedProps.assemblyFrame ? .84 : .72);
           fitProjection(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
         }
         if (!displayedProps.manifest.nativeCad && !displayedProps.assemblyFrame) {
@@ -381,7 +387,14 @@ export default forwardRef(function Vehicle(props, ref) {
         dirty = true;
       }
       controls.update();
-      if (dirty) { renderer.render(scene, camera); dirty = false; }
+      if (dirty) {
+        renderer.render(scene, camera);
+        dirty = false;
+        if (state.lengthPreview && displayedProps?.onLengthRendered && measuredOffset !== fittedLength) {
+          measuredOffset = fittedLength;
+          displayedProps.onLengthRendered(state.lengthPreview.measure());
+        }
+      }
     });
     return () => {
       cancelled = true;

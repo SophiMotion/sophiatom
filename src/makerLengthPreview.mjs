@@ -1,16 +1,24 @@
-import {Matrix3, Sphere, Vector3} from 'three';
+import {Box3, Matrix3, Sphere, Vector3} from 'three';
 
 const chassis = new Set(['base_level_1', 'middle_base', 'top_plate']);
 const rear = new Set(['mini_servo', 'rear_wheel', 'servo_ear']);
 const componentName = ({path, name}) => (path ?? name).split('›').at(-1).trim()
   .replace(/:\d+$/, '').toLowerCase();
 
+export function fitLengthHalf(baseline, {x, y, z}, matrix, aspect) {
+  const horizontal = (Math.abs(matrix[0]) * x + Math.abs(matrix[1]) * y + Math.abs(matrix[2]) * z) / 2;
+  const vertical = (Math.abs(matrix[4]) * x + Math.abs(matrix[5]) * y + Math.abs(matrix[6]) * z) / 2;
+  return Math.max(baseline, Math.max(horizontal / aspect, vertical) * Math.min(aspect, 1) / .9);
+}
+
 export function createLengthPreview(parts, objects, length) {
   const stockMeshes = [];
   const rearParts = new Set();
+  let base;
   for (const part of parts) {
     const name = componentName(part);
     const object = objects.get(part.id)?.object;
+    if (name === 'base_level_1') base = object;
     if (chassis.has(name)) object?.traverse(mesh => {
       const stock = mesh.geometry;
       const original = stock?.getAttribute('position');
@@ -91,6 +99,11 @@ export function createLengthPreview(parts, objects, length) {
 
   return {
     apply,
+    measure: () => {
+      if (!base) return null;
+      const bounds = new Box3().setFromObject(base);
+      return Math.round((bounds.max.z - bounds.min.z) * 100_000) / 100;
+    },
     rearOffset: id => rearParts.has(id) ? offset : 0,
     dispose() {
       apply(0);
