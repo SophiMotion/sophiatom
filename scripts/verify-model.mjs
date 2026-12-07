@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
+import {cadDefaults} from '../src/makerCad.mjs';
 
 const model = new URL('../public/model/', import.meta.url);
 const manifest = JSON.parse(await readFile(new URL('manifest.json', model), 'utf8'));
@@ -43,9 +44,16 @@ const nativeScene = JSON.parse(nativeMesh.toString('utf8', 20, 20 + nativeMesh.r
 const nativeIds = new Set(nativeScene.nodes.map(node => node.name));
 assert.ok(native.parts.every(part => nativeIds.has(part.id)));
 assert.ok(native.wheels.every(wheel => wheel.parts.every(id => nativeIds.has(id))));
-assert.equal(native.source.revision, 'V5');
+assert.equal(native.source.revision, 'V6');
+assert.deepEqual(native.values, cadDefaults);
 assert.equal(native.parts.length, 18);
 assert.ok(native.parts.some(part => part.name === 'Mosaico'));
+const frontWheels = native.parts.filter(part => part.path.endsWith(' › front_wheel'));
+assert.equal(frontWheels.length, 2);
+for (const {min, max} of frontWheels) {
+  assert.ok(Math.abs(max[0] - min[0] - cadDefaults.thickness_wheel) < .01);
+  assert.ok(Math.abs(Math.min(Math.abs(min[0]), Math.abs(max[0])) - 32.5) < .01);
+}
 assert.ok(!nativeIds.has(native.spoiler.part.id));
 const spoilerMesh = await readFile(new URL(native.spoiler.glb, model));
 assert.equal(spoilerMesh.toString('ascii', 0, 4), 'glTF');

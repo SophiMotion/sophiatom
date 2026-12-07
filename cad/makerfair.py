@@ -9,7 +9,7 @@ import cadquery as cq
 
 DEFAULTS = {
     "width_base_1": 60, "length_base_1": 94, "height_base_1": 14,
-    "outer_diameter": 33, "thickness_wheel": 18, "inner_diameter": 23,
+    "outer_diameter": 33, "thickness_wheel": 14, "inner_diameter": 23,
     "wheel_patttern_circle": 10, "circle_row": 3, "corcle_collumn": 5,
 }
 LIMITS = {

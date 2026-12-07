@@ -29,7 +29,10 @@ const views = [
 ];
 const sections = [['structure', Cube, '结构参数'], ['assembly', Stack, '装配'], ['appearance', PaintBrush, '外观'], ['motion', Code, '运动与代码'], ['export', BoxArrowDown, '项目导出']];
 const groupNames = {drive: '车轮与舵机', structure: '底盘与上装', power: '电池与供电', electronics: '电路板', accessories: '附件'};
-const previousProjectSource = '972b9601a21f6e192449f10eb3a4c5f9daa7b0a8ecefe9af54ed6c0bc564fa0c';
+const previousProjectSources = new Set([
+  '972b9601a21f6e192449f10eb3a4c5f9daa7b0a8ecefe9af54ed6c0bc564fa0c',
+  '3bfb63be04e80d6e18239c2e7a08f9fcc1a7b4863ec2e9efb2a50646b497f14c',
+]);
 const previousProjectFields = project => ({
   values: project.values ?? {},
   pieces: Array.isArray(project.pieces) ? project.pieces : [],
@@ -92,7 +95,8 @@ export default function App() {
     if (!file || !activeManifest) return;
     try {
       const data = JSON.parse(await file.text());
-      const sourceMatches = [activeManifest.source.sha256, previousProjectSource].includes(data?.source?.sha256);
+      const sourceHash = data?.source?.sha256;
+      const sourceMatches = activeManifest.source.sha256 === sourceHash || previousProjectSources.has(sourceHash);
       if (![1, 2].includes(data?.version) || !sourceMatches) throw new Error('项目版本或装配来源不匹配。');
       const nextPlan = validatePlan(data.plan);
       const nextHardware = validateHardware(data.hardware);

@@ -2,7 +2,7 @@
 
 On GitHub Pages, the CAD editor runs Open Cascade in a browser worker. Edits rebuild the solid geometry automatically and **Download STEP** exports the current assembly on the device. The first edit loads the CAD engine and the stock model. The workshop server uses the local CadQuery runtime when it is available.
 
-The V5 preview and stock STEP share the 18 basic parts from the Fusion IGES, including Mosaico. The circuit board was healed during conversion and retains its 176 solids. **Appearance → Accessory attachments** mounts the separate spoiler on the rear of the car. Assembly downloads include the spoiler when mounted, and the accessory card also offers its own STEP. Vite expands the stock STEP archive for the website and local CAD engine. Save the project JSON to keep the editable values and spoiler selection.
+The V6 preview and stock STEP share the 18 basic parts from the Fusion IGES, including Mosaico. V6 has a 74 mm front axle and a 14 mm default wheel thickness. The circuit board was healed during conversion and retains its 176 solids. **Appearance → Accessory attachments** mounts the separate spoiler on the rear of the car. Assembly downloads include the spoiler when mounted, and the accessory card also offers its own STEP. Vite expands the stock STEP archive for the website and local CAD engine. Save the project JSON to keep the editable values and spoiler selection.
 
 From the project folder on Windows, install the local CAD runtime once:
 

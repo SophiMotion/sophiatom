@@ -54,7 +54,7 @@ class ExportTest(unittest.TestCase):
                                      center_y + sy * edge * math.sin(angle),
                                      bounds.zmin + .5)
                             self.assertEqual(base.isInside(point), inside, point)
-            self.assertAlmostEqual(axle.BoundingBox().xlen, 82, places=3)
+            self.assertAlmostEqual(axle.BoundingBox().xlen, 78, places=3)
             self.assertAlmostEqual(wheel.BoundingBox().zlen, 19, places=3)
             self.assertTrue(cylinder_faces(wheel, 17.5))
             self.assertTrue(cylinder_faces(wheel, 12))
@@ -80,7 +80,7 @@ class ExportTest(unittest.TestCase):
             bounds = base.BoundingBox()
             self.assertAlmostEqual(bounds.xlen, 200, places=3)
             self.assertAlmostEqual(bounds.ylen, 200, places=3)
-            self.assertAlmostEqual(part(output, 'Front_axis:1').BoundingBox().xlen, 218, places=3)
+            self.assertAlmostEqual(part(output, 'Front_axis:1').BoundingBox().xlen, 214, places=3)
             for kind in ('front_wheel', 'rear_wheel'):
                 wheels = [node.obj.moved(node.loc).BoundingBox() for node in output.children
                           if node.name.split(':')[0] == kind]

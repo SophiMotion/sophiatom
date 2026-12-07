@@ -6,7 +6,7 @@ export const cadParameters = [
   {name: 'length_base_1', label: '底座长度', unit: 'mm', default: 94, min: 92, max: 200},
   {name: 'height_base_1', label: '底座高度', unit: 'mm', default: 14, min: 13, max: 22},
   {name: 'outer_diameter', label: '车轮外径', unit: 'mm', default: 33, min: 28, max: 48},
-  {name: 'thickness_wheel', label: '车轮厚度', unit: 'mm', default: 18, min: 14, max: 28},
+  {name: 'thickness_wheel', label: '车轮厚度', unit: 'mm', default: 14, min: 14, max: 28},
   {name: 'inner_diameter', label: '车轮内径', unit: 'mm', default: 23, min: 17, max: 37},
   {name: 'wheel_patttern_circle', label: '车轮圆周阵列数量', unit: '', default: 10, min: 4, max: 24},
   {name: 'circle_row', label: '凸点行数', unit: '', default: 3, min: 0, max: 5},

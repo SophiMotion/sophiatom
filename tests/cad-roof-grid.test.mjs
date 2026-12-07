@@ -6,7 +6,7 @@ import {readCadRoofGrid} from '../src/cadRoofGrid.mjs';
 import {cellToWorld, hasStud, placePiece, worldToCell} from '../src/diy.mjs';
 import {withSpoiler} from '../src/makerCad.mjs';
 
-test('V5 picks full studs from its own roof and reserves the mounted hardware', async () => {
+test('the stock roof grid picks full studs and reserves the mounted hardware', async () => {
   const folder = new URL('../public/model/', import.meta.url);
   const manifest = JSON.parse(await readFile(new URL('SophiAtom.json', folder), 'utf8'));
   const bytes = await readFile(new URL(manifest.glb, folder));
