@@ -37,7 +37,20 @@ class ExportTest(unittest.TestCase):
                 self.assertEqual(len(obj.Solids()), 1)
             for a,b in zip((base.BoundingBox().xlen, base.BoundingBox().ylen, base.BoundingBox().zlen), (64,98,15)):
                 self.assertAlmostEqual(a,b,places=3)
-            self.assertEqual(len(cylinder_faces(base, 4)), 4)
+            # The IGES conversion can store the rounded corners as spline faces.
+            # Probe both sides of the 4 mm profile to verify the exported geometry.
+            bounds = base.BoundingBox()
+            radius = 4
+            for x, sx in ((bounds.xmin, -1), (bounds.xmax, 1)):
+                for y, sy in ((bounds.ymin, -1), (bounds.ymax, 1)):
+                    center_x = x - sx * radius
+                    center_y = y - sy * radius
+                    for angle in map(math.radians, (25, 45, 65)):
+                        for edge, inside in ((radius - .025, True), (radius + .025, False)):
+                            point = (center_x + sx * edge * math.cos(angle),
+                                     center_y + sy * edge * math.sin(angle),
+                                     bounds.zmin + .5)
+                            self.assertEqual(base.isInside(point), inside, point)
             self.assertAlmostEqual(axle.BoundingBox().xlen, 82, places=3)
             self.assertAlmostEqual(wheel.BoundingBox().zlen, 19, places=3)
             self.assertTrue(cylinder_faces(wheel, 17.5))

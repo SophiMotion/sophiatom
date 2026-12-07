@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 
 const model = new URL('../public/model/', import.meta.url);
 const manifest = JSON.parse(await readFile(new URL('manifest.json', model), 'utf8'));
@@ -32,3 +34,15 @@ for (const entry of manifest.adjustments ?? []) {
   } else assert.ok(entry.axis.length === 3 && entry.axis.every(Number.isFinite));
 }
 console.log(`${manifest.parts.length} CAD groups, ${manifest.wheels?.length ?? 0} wheels, ${manifest.adjustments?.length ?? 0} adjustment controls`);
+
+const native = JSON.parse(await readFile(new URL('SophiAtom.json', model), 'utf8'));
+const nativeMesh = await readFile(new URL(native.glb, model));
+assert.equal(nativeMesh.toString('ascii', 0, 4), 'glTF');
+assert.equal(nativeMesh.readUInt32LE(8), nativeMesh.length);
+const nativeScene = JSON.parse(nativeMesh.toString('utf8', 20, 20 + nativeMesh.readUInt32LE(12)));
+const nativeIds = new Set(nativeScene.nodes.map(node => node.name));
+assert.ok(native.parts.every(part => nativeIds.has(part.id)));
+assert.ok(native.wheels.every(wheel => wheel.parts.every(id => nativeIds.has(id))));
+const nativeStep = gunzipSync(await readFile(new URL('../cad/' + native.step + '.gz', import.meta.url)));
+assert.equal(createHash('sha256').update(nativeStep).digest('hex'), native.source.sha256);
+console.log(`${native.source.name} ${native.source.revision} verified with ${native.parts.length} CAD parts`);

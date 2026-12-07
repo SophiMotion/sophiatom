@@ -1,8 +1,32 @@
+import {randomUUID} from 'node:crypto';
+import {readFile, rename, rm, writeFile} from 'node:fs/promises';
+import {gunzipSync} from 'node:zlib';
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 
+const stockArchive = new URL('./cad/SophiAtom.step.gz', import.meta.url);
+const stockStep = new URL('./public/model/SophiAtom.step', import.meta.url);
+
+const prepareStockStep = {
+  name: 'prepare-sophiatom-step',
+  async configResolved() {
+    const model = gunzipSync(await readFile(stockArchive));
+    const previous = await readFile(stockStep).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (previous?.equals(model)) return;
+    const temporary = new URL('./cad/.SophiAtom-' + randomUUID() + '.step.tmp', import.meta.url);
+    try {
+      await writeFile(temporary, model);
+      await rename(temporary, stockStep);
+    } finally {
+      await rm(temporary, {force: true});
+    }
+  },
+};
+
 export default defineConfig({
-  base: './', plugins: [react()],
+  base: './', plugins: [prepareStockStep, react()],
   build: {target: 'es2022', chunkSizeWarningLimit: 650, rollupOptions: {output: {
     manualChunks: {three: ['three', 'three/addons/controls/OrbitControls.js', 'three/addons/loaders/GLTFLoader.js', 'three/addons/exporters/GLTFExporter.js']},
   }}},
