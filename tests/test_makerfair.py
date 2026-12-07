@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'cad'))
 from makerfair import DEFAULTS, generate, load_source
 
 SOURCE = Path(sys.argv.pop(1))
-VALUES = dict(width_base_1=64, length_base_1=98, height_base_1=15,
+VALUES = dict(width_base_1=64, length_base_1=150, height_base_1=15,
               outer_diameter=35, thickness_wheel=19, inner_diameter=24,
               wheel_patttern_circle=12, circle_row=2, corcle_collumn=4)
 
@@ -35,8 +35,9 @@ class ExportTest(unittest.TestCase):
             for obj in (base, axle, wheel, lid):
                 self.assertTrue(obj.isValid())
                 self.assertEqual(len(obj.Solids()), 1)
-            for a,b in zip((base.BoundingBox().xlen, base.BoundingBox().ylen, base.BoundingBox().zlen), (64,98,15)):
+            for a,b in zip((base.BoundingBox().xlen, base.BoundingBox().ylen, base.BoundingBox().zlen), (64,150,15)):
                 self.assertAlmostEqual(a,b,places=3)
+            self.assertAlmostEqual(lid.BoundingBox().ylen, 150, places=3)
             # The IGES conversion can store the rounded corners as spline faces.
             # Probe both sides of the 4 mm profile to verify the exported geometry.
             bounds = base.BoundingBox()
@@ -56,7 +57,14 @@ class ExportTest(unittest.TestCase):
             self.assertTrue(cylinder_faces(wheel, 17.5))
             self.assertTrue(cylinder_faces(wheel, 12))
             self.assertEqual(len(cylinder_faces(wheel, 1.975)), 12)
-            self.assertLess(len(cylinder_faces(lid, 2.4)), 67)
+            studs = cylinder_faces(lid, 2.4)
+            self.assertGreater(len(studs), 0)
+            self.assertLess(len(studs), 67)
+            centers = [BRepAdaptor_Surface(face.wrapped).Cylinder().Location() for face in studs]
+            center_row = sorted(p.Y() for p in centers if math.isclose(p.X(), 0, abs_tol=1e-6))
+            self.assertGreaterEqual(len(center_row), 3)
+            self.assertAlmostEqual(center_row[1] - center_row[0], 8, places=3)
+            self.assertAlmostEqual(center_row[2] - center_row[1], 8, places=3)
 
     def test_largest_base_keeps_the_wheels_outside_the_chassis(self):
         values = dict(DEFAULTS, width_base_1=200, length_base_1=200)

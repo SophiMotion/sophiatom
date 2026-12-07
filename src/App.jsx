@@ -171,7 +171,7 @@ export default function App() {
     const selectable = !assemblyFrame && !paintPreview;
     const showAll = building || motion || !selectable || route === 'export';
     return <Vehicle ref={viewer} manifest={activeManifest} cadProgress={original ? null : cad.previewProgress}
-      lengthPreview={original ? 0 : cad.lengthPreview}
+      viewPreset={view}
       values={values} appearance={appearance} studGrid={studGrid} pieces={diy.pieces}
       diy={building ? diy.scene : null} selected={selectable && !building ? selected : null}
       hidden={showAll ? [] : hidden} exploded={(original || route === 'structure') && !building ? exploded : 0}
@@ -180,7 +180,7 @@ export default function App() {
   }
   const sourceName = activeManifest?.source?.name ?? (original ? '舵机小车.f3z' : cadModelName);
   const activePart = activeManifest?.parts.find(item => item.id === selected);
-  useEffect(() => {setHidden([]); setSelected(null); setReady(0); setView('iso');}, [activeManifest]);
+  useEffect(() => {setHidden([]); setSelected(null); setReady(0);}, [activeManifest]);
   const selectView = (id) => {setView(id); viewer.current?.view(id);};
   const panelTabs = <nav className="local-tabs structure-tabs" aria-label={t("结构工作区")}>{[['parameters', t("结构参数")], ['diy', t("自由拼搭")]].map(([id, title]) => <button key={id} className={structurePane === id ? 'active' : ''} aria-pressed={structurePane === id} onClick={() => setStructurePane(id)}>{t(title)}</button>)}</nav>;
   const mosaicoToggle = <label className="mosaico-toggle"><span><b>{t("加装 Mosaico")}</b><small>{t("随三维装配导出")}</small></span><input type="checkbox" role="switch" checked={appearance.mosaico} onChange={event => changeMosaico(event.target.checked)}/></label>;

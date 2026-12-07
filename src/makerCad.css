@@ -8,10 +8,6 @@
   place-items: center;
   pointer-events: none;
 }
-.cad-preview-progress-overlay.live-length {
-  align-items: end;
-  padding-bottom: 50px;
-}
 .cad-preview-progress {
   display: flex;
   align-items: center;

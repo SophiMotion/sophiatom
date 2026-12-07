@@ -7,7 +7,6 @@ import {cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadVal
 const storageKey = 'servo-car-studio-makerfair-v1';
 const api = '/api/cad';
 const localCad = ['127.0.0.1', 'localhost'].includes(location.hostname);
-const lengthParameter = cadParameters.find(({name}) => name === 'length_base_1');
 
 function readCadValues() {
   try { return restoreCadValues(JSON.parse(localStorage.getItem(storageKey))); }
@@ -54,8 +53,7 @@ function requestStep(model) {
 export function useMakerCad() {
   const [stock, setStock] = useState(null);
   const [result, setResult] = useState(null);
-  const [inputs, setInputs] = useState(readCadValues);
-  const [previewLength, setPreviewLength] = useState(inputs.length_base_1);
+  const [inputs, setInputs] = useState(() => localCad ? readCadValues() : cadDefaults);
   const [operation, setOperation] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [failure, setFailure] = useState(null);
@@ -107,13 +105,6 @@ export function useMakerCad() {
     latestInputs.current = next;
     setInputs(next);
     setFailure(null);
-    const length = next.length_base_1;
-    if (Number.isFinite(length) && length >= lengthParameter.min && length <= lengthParameter.max) {
-      setPreviewLength(length);
-    }
-    if (!localCad) {
-      try { remember(validateCadValues(next)); } catch { /* Keep the last valid draft. */ }
-    }
     if (sameValues(next, cadDefaults)) {
       setResult(null);
       remember(next);
@@ -126,7 +117,7 @@ export function useMakerCad() {
     replaceInputs(cadDefaults);
   }
   function load(savedValues) {
-    if (savedValues) {
+    if (localCad && savedValues) {
       replaceInputs(restoreCadValues(savedValues));
     }
   }
@@ -171,7 +162,6 @@ export function useMakerCad() {
 
   return {
     model, inputs, dirty, online, localCad,
-    lengthPreview: (previewLength - activeValues.length_base_1) / 1000,
     previewProgress: pendingPreview ? (operation ? "正在更新 CAD 模型…" : "等待更新 CAD 模型…") : null,
     projectValues: values ?? activeValues,
     error: loadError ?? validation.error ?? currentFailure,
@@ -186,17 +176,17 @@ export function CadPanel({cad}) {
   const {t} = useLanguage();
   return <section className="native-cad-panel">
     <h2>{t('CAD 参数')}</h2>
-    <div className="cad-link-state" role="status">{t(!cad.localCad ? '浏览器长度预览' : cad.online ? '本地 CAD 引擎就绪' : '本地 CAD 引擎不可用。')}</div>
+    <div className="cad-link-state" role="status">{t(!cad.localCad ? '标准 CAD 模型' : cad.online ? '本地 CAD 引擎就绪' : '本地 CAD 引擎不可用。')}</div>
     <div>
       {cadParameters.map(({name, label, unit, min, max}) => <div className="cad-param" key={name}>
         <label htmlFor={'cad-' + name}>{t(label)}<small>{name}</small></label>
         <div className="cad-field"><input id={'cad-' + name} type="number" step={unit ? 'any' : 1} required
               min={min} max={max} value={cad.inputs[name]}
-              onChange={event => cad.edit(name, event.target.value)} disabled={cad.downloading}/>{unit && <span>{unit}</span>}</div>
+              readOnly={!cad.localCad} onChange={event => cad.edit(name, event.target.value)} disabled={cad.downloading}/>{unit && <span>{unit}</span>}</div>
       </div>)}
       <div className="cad-actions">
         <button className="primary" type="button" onClick={cad.download} disabled={!cad.canDownload}><DownloadSimple size={16}/>{t(cad.downloading ? '正在生成 CAD…' : '下载 STEP')}</button>
-        <button className="button" type="button" disabled={cad.downloading} onClick={cad.restore}><ArrowsClockwise size={16}/>{t('恢复默认')}</button>
+        {cad.localCad && <button className="button" type="button" disabled={cad.downloading} onClick={cad.restore}><ArrowsClockwise size={16}/>{t('恢复默认')}</button>}
       </div>
     </div>
 
@@ -211,10 +201,11 @@ export function CadStatus({cad}) {
       <p>{t(cad.error.message, ...(cad.error.values ?? []).map(value => t(value)))}</p>{cad.error.detail && <p>{cad.error.detail}</p>}
     </div>
     : <p className="hint cad-status" role="status">{t(!cad.localCad
-      ? '长度即时预览。修改尺寸后的 STEP 文件可在本地工作台生成。'
-      : cad.lengthPreview && cad.online ? '显示即时长度预览，正在准备精确 CAD 模型。'
+      ? '在本地 CAD 工作台修改尺寸并生成相应的 STEP 文件。'
       : cad.busy ? '正在本地生成实体和 STEP 文件。'
       : cad.dirty ? (cad.online ? '预览会在停止编辑后自动更新。' : '本地 CAD 引擎可用后会自动更新预览。')
-      : '预览与已应用的 CAD 参数一致。')}</p>;
+      : '预览与已应用的 CAD 参数一致。')}{!cad.localCad && <>
+        {' '}<a href="http://127.0.0.1:5186/#structure">{t('打开本地 CAD 工作台')}</a>
+      </>}</p>;
 }
 
