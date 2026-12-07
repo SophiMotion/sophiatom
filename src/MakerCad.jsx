@@ -6,6 +6,8 @@ import {cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadVal
 
 const storageKey = 'servo-car-studio-makerfair-v1';
 const api = '/api/cad';
+const localCad = ['127.0.0.1', 'localhost'].includes(location.hostname);
+const lengthParameter = cadParameters.find(({name}) => name === 'length_base_1');
 
 function readCadValues() {
   try { return restoreCadValues(JSON.parse(localStorage.getItem(storageKey))); }
@@ -53,10 +55,11 @@ export function useMakerCad() {
   const [stock, setStock] = useState(null);
   const [result, setResult] = useState(null);
   const [inputs, setInputs] = useState(readCadValues);
+  const [previewLength, setPreviewLength] = useState(inputs.length_base_1);
   const [operation, setOperation] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [online, setOnline] = useState(null);
+  const [online, setOnline] = useState(false);
   const latestInputs = useRef(inputs);
   const running = useRef(false);
 
@@ -71,6 +74,7 @@ export function useMakerCad() {
     return () => controller.abort();
   }, []);
   useEffect(() => {
+    if (!localCad) return;
     const controller = new AbortController();
     const update = () => fetch(api + '/status', {signal: controller.signal})
       .then(response => response.json()).then(status => setOnline(status.online))
@@ -103,6 +107,13 @@ export function useMakerCad() {
     latestInputs.current = next;
     setInputs(next);
     setFailure(null);
+    const length = next.length_base_1;
+    if (Number.isFinite(length) && length >= lengthParameter.min && length <= lengthParameter.max) {
+      setPreviewLength(length);
+    }
+    if (!localCad) {
+      try { remember(validateCadValues(next)); } catch { /* Keep the last valid draft. */ }
+    }
     if (sameValues(next, cadDefaults)) {
       setResult(null);
       remember(next);
@@ -159,7 +170,8 @@ export function useMakerCad() {
   }, [pendingPreview, operation, waitingForEngine, build]);
 
   return {
-    model, inputs, dirty, online,
+    model, inputs, dirty, online, localCad,
+    lengthPreview: (previewLength - activeValues.length_base_1) / 1000,
     previewProgress: pendingPreview ? (operation ? "正在更新 CAD 模型…" : "等待更新 CAD 模型…") : null,
     projectValues: values ?? activeValues,
     error: loadError ?? validation.error ?? currentFailure,
@@ -174,7 +186,7 @@ export function CadPanel({cad}) {
   const {t} = useLanguage();
   return <section className="native-cad-panel">
     <h2>{t('CAD 参数')}</h2>
-    <div className="cad-link-state" role="status">{t(cad.online ? '本地 CAD 引擎就绪' : '本地 CAD 引擎不可用。')}</div>
+    <div className="cad-link-state" role="status">{t(!cad.localCad ? '浏览器长度预览' : cad.online ? '本地 CAD 引擎就绪' : '本地 CAD 引擎不可用。')}</div>
     <div>
       {cadParameters.map(({name, label, unit, min, max}) => <div className="cad-param" key={name}>
         <label htmlFor={'cad-' + name}>{t(label)}<small>{name}</small></label>
@@ -198,7 +210,10 @@ export function CadStatus({cad}) {
   return cad.error ? <div className="error cad-status" role="alert">
       <p>{t(cad.error.message, ...(cad.error.values ?? []).map(value => t(value)))}</p>{cad.error.detail && <p>{cad.error.detail}</p>}
     </div>
-    : <p className="hint cad-status" role="status">{t(cad.busy ? '正在本地生成实体和 STEP 文件。'
+    : <p className="hint cad-status" role="status">{t(!cad.localCad
+      ? '长度即时预览。修改尺寸后的 STEP 文件可在本地工作台生成。'
+      : cad.lengthPreview && cad.online ? '显示即时长度预览，正在准备精确 CAD 模型。'
+      : cad.busy ? '正在本地生成实体和 STEP 文件。'
       : cad.dirty ? (cad.online ? '预览会在停止编辑后自动更新。' : '本地 CAD 引擎可用后会自动更新预览。')
       : '预览与已应用的 CAD 参数一致。')}</p>;
 }

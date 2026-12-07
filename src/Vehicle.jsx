@@ -8,6 +8,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {base, adjustmentDelta} from './project.mjs';
 import {createBodyCustomizer} from './customizeBody.mjs';
 import {createMakerPaint} from './makerAppearance.mjs';
+import {createLengthPreview} from './makerLengthPreview.mjs';
 import {cellToWorld, STUD_GRID, topLevel, worldToCell} from './diy.mjs';
 import {createDiyMesh} from './diyMeshes.mjs';
 import {createMosaico, MOSAICO_SLOT} from './mosaico.mjs';
@@ -29,6 +30,7 @@ function applyAssembly(state, props, includePresentation = true) {
     updateBuild(state, props, includePresentation);
   } else {
     state.makerPaint.apply(props.appearance.makerColors);
+    state.lengthPreview.apply(includePresentation ? props.lengthPreview ?? 0 : 0);
   }
   const displaced = new Map();
   for (const adjustment of manifest.adjustments ?? []) {
@@ -59,6 +61,7 @@ function applyAssembly(state, props, includePresentation = true) {
       part.object.quaternion.premultiply(q);
     }
     part.object.position.add(shift);
+    if (state.lengthPreview) part.object.position.z += state.lengthPreview.rearOffset(id);
     if (state.customizer) part.object.position.add(state.customizer.offsetFor(id));
     if (exploded && includePresentation) {
       const delta = part.center.clone().sub(center);
@@ -204,15 +207,19 @@ export default forwardRef(function Vehicle(props, ref) {
     let dirty = true;
     let displayedProps = null;
     let fitKey = '';
-    function resize() {
-      const width = Math.max(container.clientWidth, 1);
-      const height = Math.max(container.clientHeight, 1);
+    let fittedLength = 0;
+    function fitProjection(width, height) {
       const span = half / Math.min(width / height, 1);
       camera.left = -span * width / height;
       camera.right = -camera.left;
       camera.top = span;
       camera.bottom = -span;
       camera.updateProjectionMatrix();
+    }
+    function resize() {
+      const width = Math.max(container.clientWidth, 1);
+      const height = Math.max(container.clientHeight, 1);
+      fitProjection(width, height);
       renderer.setSize(width, height);
       dirty = true;
     }
@@ -242,6 +249,7 @@ export default forwardRef(function Vehicle(props, ref) {
       state.viewCenter = state.center.clone();
       state.stockGround = box.min.y;
       const size = box.getSize(new THREE.Vector3());
+      state.stockSize = size;
       half = Math.max(size.x, size.y, size.z, .025) * (latest.current.assemblyFrame ? .84 : .72);
       state.car = car;
       state.wheels = new Map((manifest.wheels ?? []).flatMap(wheel => wheel.parts.map(id => [id, {
@@ -256,8 +264,10 @@ export default forwardRef(function Vehicle(props, ref) {
           center: new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()),
         });
       }
-      if (manifest.nativeCad) state.makerPaint = createMakerPaint(manifest.parts, state.parts);
-      else state.customizer = createBodyCustomizer(state.parts);
+      if (manifest.nativeCad) {
+        state.makerPaint = createMakerPaint(manifest.parts, state.parts);
+        state.lengthPreview = createLengthPreview(manifest.parts, state.parts, manifest.values.length_base_1);
+      } else state.customizer = createBodyCustomizer(state.parts);
       state.kit = new THREE.Group();
       state.kit.name = 'DIY 上装';
       state.bricks = new THREE.Group();
@@ -335,6 +345,17 @@ export default forwardRef(function Vehicle(props, ref) {
       if (state.car && displayedProps !== latest.current) {
         displayedProps = latest.current;
         applyAssembly(state, displayedProps);
+        if (manifest.nativeCad && fittedLength !== displayedProps.lengthPreview) {
+          const offset = displayedProps.lengthPreview ?? 0;
+          const shift = (offset - fittedLength) / 2;
+          fittedLength = offset;
+          controls.target.z += shift;
+          camera.position.z += shift;
+          state.viewCenter.z += shift;
+          const {x, y, z} = state.stockSize;
+          half = Math.max(x, y, z + offset, .025) * (displayedProps.assemblyFrame ? .84 : .72);
+          fitProjection(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
+        }
         if (!displayedProps.manifest.nativeCad && !displayedProps.assemblyFrame) {
           const {values, appearance, pieces} = displayedProps;
           const ground = state.stockGround - ((values.wheelDiameter ?? 34) - 34) / 2000;
@@ -369,6 +390,7 @@ export default forwardRef(function Vehicle(props, ref) {
       renderer.setAnimationLoop(null);
       controls.dispose();
       state.makerPaint?.dispose();
+      state.lengthPreview?.dispose();
       if (state.car) disposeModel(state.car);
       if (state.ghost) disposeModel(state.ghost);
       grid.geometry.dispose(); grid.material.dispose();
@@ -385,7 +407,7 @@ export default forwardRef(function Vehicle(props, ref) {
       {props.manifest.nativeCad && status === meshLoading
         ? <CadProgress message={t("正在加载 CAD 模型…")}/>
         : t(status)}
-    </div> : props.cadProgress && <div className="cad-preview-progress-overlay">
+    </div> : props.cadProgress && <div className={'cad-preview-progress-overlay' + (props.lengthPreview ? ' live-length' : '')}>
       <CadProgress message={t(props.cadProgress)}/>
     </div>}
   </>;

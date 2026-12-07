@@ -170,6 +170,7 @@ export default function App() {
     const selectable = !assemblyFrame && !paintPreview;
     const showAll = building || motion || !selectable || route === 'export';
     return <Vehicle ref={viewer} manifest={activeManifest} cadProgress={original ? null : cad.previewProgress}
+      lengthPreview={original ? 0 : cad.lengthPreview}
       values={values} appearance={appearance} studGrid={studGrid} pieces={diy.pieces}
       diy={building ? diy.scene : null} selected={selectable && !building ? selected : null}
       hidden={showAll ? [] : hidden} exploded={(original || route === 'structure') && !building ? exploded : 0}
