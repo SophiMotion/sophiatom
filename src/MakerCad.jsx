@@ -198,12 +198,24 @@ export function CadPanel({cad}) {
     <h2>{t('CAD 参数')}</h2>
     <div className="cad-link-state" role="status">{t(cad.localCad ? '本地 CAD 引擎就绪' : '浏览器 CAD')}</div>
     <div>
-      {cadParameters.map(({name, label, unit, min, max}) => <div className="cad-param" key={name}>
-        <label htmlFor={'cad-' + name}>{t(label)}<small>{name}</small></label>
-        <div className="cad-field"><input id={'cad-' + name} type="number" step={unit ? 'any' : 1} required
-              min={min} max={max} value={cad.inputs[name]}
-              onChange={event => cad.edit(name, event.target.value)} disabled={cad.downloading}/>{unit && <span>{unit}</span>}</div>
-      </div>)}
+      {cadParameters.map(({name, label, unit, min, max}) => {
+        const title = t(label);
+        const value = cad.inputs[name];
+        const sliderValue = value === '' ? cad.model?.values[name] ?? cadDefaults[name] : value;
+        const edit = event => cad.edit(name, event.target.value);
+        return <div className="cad-param" key={name}>
+          <label htmlFor={'cad-' + name}>{title}<small>{name}</small></label>
+          <div className="cad-field">
+            <input type="number" aria-label={t('{0}数值', title)} step={unit ? 'any' : 1} required
+              min={min} max={max} value={value} onChange={edit} disabled={cad.downloading}/>
+            {unit && <span>{unit}</span>}
+          </div>
+          <input className="cad-slider" id={'cad-' + name} type="range" min={min} max={max}
+            step={unit ? .1 : 1} value={sliderValue} onChange={edit} disabled={cad.downloading}
+            aria-valuetext={unit ? sliderValue + ' ' + unit : undefined}/>
+          <div className="cad-slider-limits" aria-hidden="true"><span>{min}</span><span>{max}</span></div>
+        </div>;
+      })}
       <div className="cad-actions">
         <button className="primary" type="button" onClick={cad.download} disabled={!cad.canDownload}><DownloadSimple size={16}/>{t(cad.downloading ? '正在生成 CAD…' : '下载 STEP')}</button>
         <button className="button" type="button" disabled={cad.downloading} onClick={cad.restore}><ArrowsClockwise size={16}/>{t('恢复默认')}</button>
@@ -211,7 +223,6 @@ export function CadPanel({cad}) {
     </div>
 
     <CadStatus cad={cad} />
-    <a className="cad-legacy" href="#original">{t('打开原版车型和自由拼搭')}</a>
   </section>;
 }
 

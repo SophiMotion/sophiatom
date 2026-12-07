@@ -48,7 +48,7 @@ const english = {
   "Fusion 未连接": "Fusion disconnected",
   "正在生成 CAD…": "Generating CAD…",
   "下载 STEP": "Download STEP",
-  "打开原版车型和自由拼搭": "Open the original car and Free Build",
+  "{0}数值": "{0} value",
   "Fusion 正在计算实体和 STEP 文件。": "Fusion is generating the solid assembly and STEP file.",
   "预览会在停止编辑后自动更新。": "The preview updates automatically when you stop editing.",
   "本地 CAD 引擎可用后会自动更新预览。": "The preview updates automatically when the local CAD engine is ready.",

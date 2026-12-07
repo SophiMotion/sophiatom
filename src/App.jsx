@@ -2,17 +2,14 @@ import {useLanguage, LanguageSelect} from './i18n.jsx';
 import {CadPanel, CadStatus, useMakerCad} from './MakerCad.jsx';
 import {cadModelName} from './makerCad.mjs';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowDown, ArrowSquareOut, ArrowsClockwise, BoxArrowDown, CaretDown, CaretRight, Code, Cube, DownloadSimple, Eye, EyeSlash, GridFour, MagnifyingGlass, PaintBrush, Stack, UploadSimple, X} from '@phosphor-icons/react';
+import {ArrowDown, ArrowSquareOut, BoxArrowDown, CaretDown, CaretRight, Code, Cube, DownloadSimple, Eye, EyeSlash, GridFour, MagnifyingGlass, PaintBrush, Stack, UploadSimple, X} from '@phosphor-icons/react';
 import Motion from './Motion.jsx';
 import AssemblyGuide from './AssemblyGuide.jsx';
 import AppearancePanel from './AppearancePanel.jsx';
-import PaintControl from './PaintControl.jsx';
 import Vehicle from './Vehicle.jsx';
 import {DiyLibrary, DiyInspector, useDiy} from './Diy.jsx';
 import {DEFAULT_PLAN, defaultHardware, generateFirmware, planText, validateHardware, validatePlan} from './control.mjs';
-import {base, bodyColors, getValues, normalizeAppearance, readDraft, routes, saveFile, storeDraft, tireColors} from './project.mjs';
-import {bodyParameters, DEFAULT_BODY_COLOR, DEFAULT_TIRE_COLOR, shellTravelFor} from './customizeBody.mjs';
-import {createRoofGrid} from './roofGrid.mjs';
+import {base, normalizeAppearance, readDraft, routes, saveFile, storeDraft} from './project.mjs';
 import {initialRemoteSource, normalizeRemoteSource, writeC6Project} from './C6Remote.jsx';
 import {readStationTransfer, STATION_HASH} from './stationClient.mjs';
 
@@ -32,25 +29,19 @@ const views = [
 ];
 const sections = [['structure', Cube, '结构参数'], ['assembly', Stack, '装配'], ['appearance', PaintBrush, '外观'], ['motion', Code, '运动与代码'], ['export', BoxArrowDown, '项目导出']];
 const groupNames = {drive: '车轮与舵机', structure: '底盘与上装', power: '电池与供电', electronics: '电路板', accessories: '附件'};
-const roofGridFor = (values, enabled) => {
-  const {lengthTravel, widthTravel} = shellTravelFor(values);
-  return createRoofGrid(lengthTravel * 1000, widthTravel * 1000, enabled);
-};
+const previousProjectSource = '972b9601a21f6e192449f10eb3a4c5f9daa7b0a8ecefe9af54ed6c0bc564fa0c';
+const previousProjectFields = project => ({
+  values: project.values ?? {},
+  pieces: Array.isArray(project.pieces) ? project.pieces : [],
+});
 
 export default function App() {
   const {language, t} = useLanguage();
   const [route, setRoute] = useState(currentRoute);
-  const original = route === 'original';
-  const [manifest, setManifest] = useState(null);
-  const [loadError, setLoadError] = useState('');
-  const [values, setValues] = useState(() => {
-    const saved = migrateValues(draft);
-    return {...saved, ...getValues(null, saved)};
-  });
+  const [previousDesign, setPreviousDesign] = useState(() => previousProjectFields(draft));
   const [appearance, setAppearance] = useState(() => normalizeAppearance(draft.appearance));
   const cad = useMakerCad(appearance.spoiler);
-  const [structurePane, setStructurePane] = useState('parameters');
-  const [nativePane, setNativePane] = useState('parameters');
+  const [pane, setPane] = useState('parameters');
   const [cadRoof, setCadRoof] = useState(null);
   const [remoteSource, setRemoteSource] = useState(() => normalizeRemoteSource(draft.remoteSource) ?? initialRemoteSource);
   const [plan, setPlan] = useState(initialPlan);
@@ -66,65 +57,28 @@ export default function App() {
   const [packing, setPacking] = useState(false);
   const viewer = useRef(null);
   const importer = useRef(null);
-  const pane = original ? structurePane : nativePane;
-  const setPane = original ? setStructurePane : setNativePane;
-  const building = (original || route === 'structure') && pane === 'diy';
-  const activeManifest = original ? manifest : cad.model;
-  const {bodyLength, bodyWidth, wheelDiameter} = values;
-  const studGrid = useMemo(() => roofGridFor({bodyLength, bodyWidth, wheelDiameter}, appearance.expandStuds),
-    [bodyLength, bodyWidth, wheelDiameter, appearance.expandStuds]);
-  const originalDiy = useDiy(draft.pieces, original && building, appearance.mosaico, viewer, studGrid);
-  const nativeDiy = useDiy(draft.makerPieces, !original && building, false, viewer,
+  const building = route === 'structure' && pane === 'diy';
+  const activeManifest = cad.model;
+  const diy = useDiy(draft.makerPieces, building, false, viewer,
     cadRoof?.manifest === cad.model ? cadRoof?.grid ?? null : null);
-  const diy = original ? originalDiy : nativeDiy;
-  const changeMosaico = (enabled) => {
-    if (enabled && !originalDiy.canAddMosaico) { setNotice('请先移开 Mosaico 安装区的组件。'); return; }
-    setAppearance(current => ({...current, mosaico: enabled}));
-  };
   useEffect(() => {
     if (transfer) history.replaceState(history.state, '', STATION_HASH);
-  }, []);
-  function changeRoof(nextValues, expandStuds) {
-    if (!originalDiy.canUseGrid(roofGridFor(nextValues, expandStuds))) {
-      setNotice('请先在「自由拼搭」移开依赖扩展凸点的组件。');
-      return false;
-    }
-    setValues(nextValues);
-    if (expandStuds !== appearance.expandStuds) setAppearance(current => ({...current, expandStuds}));
-    return true;
-  }
-  function changeParameter(id, value) {
-    const next = {...values, [id]: value};
-    if (id === 'coverLift') {setValues(next); return true;}
-    return changeRoof(next, appearance.expandStuds);
-  }
-  function resetStructure() {
-    if (!changeRoof(getValues(manifest), true)) return;
-    setAppearance(current => ({...current, bodyColor: null, tireColor: null}));
-    setHidden([]); setExploded(0); selectView('iso');
-  }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(base + 'model/manifest.json', {signal: controller.signal}).then(response => {
-      if (!response.ok) throw new Error('装配清单加载失败');
-      return response.json();
-    }).then(data => {
-      if (!Array.isArray(data.parts) || typeof data.glb !== 'string') throw new Error('装配清单格式不完整');
-      setManifest(data); setValues(previous => getValues(data, previous));
-    }).catch(cause => { if (cause.name !== 'AbortError') setLoadError(cause.message); });
-    return () => controller.abort();
+    else if (location.hash.split('?')[0] === '#original') history.replaceState(history.state, '', '#structure');
   }, []);
   useEffect(() => {
-    const update = () => {setRoute(currentRoute()); setView('iso'); setReady(0);};
+    const update = () => {
+      if (location.hash.split('?')[0] === '#original') history.replaceState(history.state, '', '#structure');
+      const next = currentRoute();
+      if (next === route) return;
+      setRoute(next); setView('iso'); setReady(0);
+    };
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
-  }, []);
-  const {savedPieces: legacyPieces} = originalDiy;
-  const {savedPieces: makerPieces} = nativeDiy;
+  }, [route]);
+  const {savedPieces: makerPieces} = diy;
   useEffect(() => {
-    if (manifest) storeDraft({version: 2, values, plan, hardware, appearance, pieces: legacyPieces, makerPieces, remoteSource});
-  }, [manifest, values, plan, hardware, appearance, legacyPieces, makerPieces, remoteSource]);
+    storeDraft({version: 2, ...previousDesign, plan, hardware, appearance, makerPieces, remoteSource});
+  }, [previousDesign, plan, hardware, appearance, makerPieces, remoteSource]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 5500);
@@ -132,29 +86,29 @@ export default function App() {
   }, [notice]);
 
   function project() {
-    return {version: 2, source: manifest?.source ?? null, values: getValues(manifest, values), makerCad: cad.projectValues, plan, hardware, appearance, pieces: legacyPieces, makerPieces, remoteSource};
+    return {version: 2, source: activeManifest?.source ?? null, ...previousDesign, makerCad: cad.projectValues, plan, hardware, appearance, makerPieces, remoteSource};
   }
   async function importFile(file) {
-    if (!file || !manifest) return;
+    if (!file || !activeManifest) return;
     try {
       const data = JSON.parse(await file.text());
-      if (![1, 2].includes(data?.version) || data.source?.sha256 !== manifest.source?.sha256) throw new Error('项目版本或装配来源不匹配。');
+      const sourceMatches = [activeManifest.source.sha256, previousProjectSource].includes(data?.source?.sha256);
+      if (![1, 2].includes(data?.version) || !sourceMatches) throw new Error('项目版本或装配来源不匹配。');
       const nextPlan = validatePlan(data.plan);
       const nextHardware = validateHardware(data.hardware);
-      const nextValues = getValues(manifest, migrateValues(data));
       cad.load(data.makerCad);
       const nextAppearance = normalizeAppearance(data.appearance);
-      originalDiy.restore(data.pieces, nextAppearance.mosaico, roofGridFor(nextValues, nextAppearance.expandStuds));
-      nativeDiy.restore(data.makerPieces, false, null);
+      setPreviousDesign(previousProjectFields(data));
+      diy.restore(data.makerPieces, false, null);
       setAppearance(nextAppearance);
       setRemoteSource(normalizeRemoteSource(data.remoteSource) ?? initialRemoteSource);
-      setValues(nextValues); setPlan(nextPlan); setHardware(nextHardware); setNotice('项目已载入。');
+      setPlan(nextPlan); setHardware(nextHardware); setNotice('项目已载入。');
       if (route === 'motion') location.hash = 'structure';
     } catch (cause) { setNotice(cause.message); }
   }
   function saveProject() { saveFile('ServoCar-project.json', JSON.stringify(project(), null, 2), 'application/json'); }
   async function exportBundle() {
-    if (packing || !manifest) return;
+    if (packing || !activeManifest) return;
     setPacking(true);
     try {
       const {default: JSZip} = await import('jszip');
@@ -177,40 +131,38 @@ export default function App() {
 
   function model(motion = null, assemblyFrame = null) {
     if (!activeManifest) {
-      return <div className="loading">{t((original ? loadError : cad.error?.message) || '正在读取舵机小车装配…')}</div>;
+      return <div className="loading">{t(cad.error?.message || '正在读取舵机小车装配…')}</div>;
     }
     const paintPreview = route === 'appearance';
     const selectable = !assemblyFrame && !paintPreview;
     const showAll = building || motion || !selectable || route === 'export';
-    return <Vehicle ref={viewer} manifest={activeManifest} cadProgress={original ? null : cad.previewProgress}
+    return <Vehicle ref={viewer} manifest={activeManifest} cadProgress={cad.previewProgress}
       viewPreset={view}
-      values={values} appearance={appearance} studGrid={diy.grid} pieces={diy.pieces}
+      values={activeManifest.values} appearance={appearance} studGrid={diy.grid} pieces={diy.pieces}
       diy={building ? diy.scene : null} selected={selectable && !building ? selected : null}
-      hidden={showAll ? [] : hidden} exploded={(original || route === 'structure') && !building ? exploded : 0}
+      hidden={showAll ? [] : hidden} exploded={route === 'structure' && !building ? exploded : 0}
       grid={grid} motion={motion} assemblyFrame={assemblyFrame} onSelect={selectable ? setSelected : undefined}
       onReady={setReady} onLengthRendered={route === 'structure' ? setRenderedLength : undefined}
       onCadRoof={(manifest, grid) => setCadRoof(previous => previous?.manifest === manifest ? previous : {manifest, grid})}/>;
   }
-  const sourceName = activeManifest?.source?.name ?? (original ? '舵机小车.f3z' : cadModelName);
+  const sourceName = activeManifest?.source?.name ?? cadModelName;
   const activePart = activeManifest?.parts.find(item => item.id === selected);
   useEffect(() => {setHidden([]); setSelected(null); setReady(0);}, [activeManifest]);
   const selectView = (id) => {setView(id); viewer.current?.view(id);};
   const panelTabs = <nav className="local-tabs structure-tabs" aria-label={t("结构工作区")}>{[['parameters', '结构参数'], ['diy', '自由拼搭']].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => setPane(id)}>{t(title)}</button>)}</nav>;
-  const mosaicoToggle = <label className="mosaico-toggle"><span><b>{t("加装 Mosaico")}</b><small>{t("随三维装配导出")}</small></span><input type="checkbox" role="switch" checked={appearance.mosaico} onChange={event => changeMosaico(event.target.checked)}/></label>;
-  const studToggle = <label className="mosaico-toggle"><span><b>{t("随车身扩展凸点")}</b><small>{appearance.expandStuds ? studGrid.extraStuds.length ? t("已新增 {0} 个 · 间距 8 mm", studGrid.extraStuds.length) : t("拉长或加宽车身后自动增加") : t("当前显示原车凸点")}</small></span><input type="checkbox" role="switch" checked={appearance.expandStuds} onChange={event => changeRoof(values, event.target.checked)}/></label>;
-  return <div className={'app route-' + (original ? 'structure' : route)}>
+  return <div className={'app route-' + route}>
     <header className="topbar">
       <a href="#structure" className="brand"><img alt="" src={base + 'brand/icon.svg'}/>Sophi atom</a>
-      <nav className="navigation" aria-label={t("工作台")}>{sections.map(([id, Icon, title]) => <a href={'#' + id} key={id} aria-current={(original ? 'structure' : route) === id ? 'page' : undefined}><Icon size={19}/>{t(title)}</a>)}</nav>
-      <button className="button top-save" onClick={saveProject} disabled={!manifest}><DownloadSimple />{t("保存项目")}</button>
+      <nav className="navigation" aria-label={t("工作台")}>{sections.map(([id, Icon, title]) => <a href={'#' + id} key={id} aria-current={route === id ? 'page' : undefined}><Icon size={19}/>{t(title)}</a>)}</nav>
+      <button className="button top-save" onClick={saveProject} disabled={!activeManifest}><DownloadSimple />{t("保存项目")}</button>
       <LanguageSelect />
     </header>
 
-    {(route === 'structure' || original) && <main className="structure-layout">
+    {route === 'structure' && <main className="structure-layout">
       {building ? <DiyLibrary diy={diy}/> : <PartTree manifest={activeManifest} selected={selected} setSelected={setSelected} hidden={hidden} setHidden={setHidden}/>}
       <section className="scene-panel" aria-label={building ? t("自由拼搭三维区域") : t("装配预览")} {...(building ? diy.dropHandlers : {})}>
-        <div className="scene-head"><div><h1>{building ? t("自由拼搭") : original ? t("舵机小车") : sourceName}</h1>{original && <div className="scene-source">{building ? t("原车凸点底架") : t(sourceName)}</div>}
-          {!original && ready > 0 && renderedLength != null && <div className="scene-source" aria-live="polite">
+        <div className="scene-head"><div><h1>{building ? t("自由拼搭") : sourceName}</h1>
+          {ready > 0 && renderedLength != null && <div className="scene-source" aria-live="polite">
             {t("预览底座长度 {0} mm", renderedLength)}
           </div>}</div>
           <div className="view-tools"><div className="segmented">{views.map(([id, label, chinese]) => (
@@ -224,20 +176,9 @@ export default function App() {
         <div className="scene-foot">{building ? <span aria-live="polite">{diy.message ? t(diy.message) : t("拖入组件，或先选组件再点击凸点")}</span> : <label><Stack size={17}/>{t("爆炸视图")}<input type="range" aria-label={t("爆炸程度")} min="0" max="1" step=".01" value={exploded} onChange={event => setExploded(Number(event.target.value))}/></label>}<span>{building ? t("{0} 个拼搭件", diy.pieces.length) : ready ? t("{0} 个零件", ready) : t("装配预览")} <i/>{" " + t("毫米")}</span></div>
         {!building && activePart && <div className="selected-part"><Cube size={16}/><b>{t(activePart.name)}</b><button className="button icon" aria-label={t("取消选中")} onClick={() => setSelected(null)}><X size={15}/></button></div>}
       </section>
-      <aside className="inspector">{original ? <><div className="rail-heading">{panelTabs}{!building && <button className="button icon" aria-label={t("恢复结构默认值")} title={t("恢复默认")} disabled={!manifest} onClick={resetStructure}><ArrowsClockwise /></button>}</div>
-        <div className="inspector-body">
-          {building ? <><DiyInspector diy={diy}/>{studToggle}{mosaicoToggle}</> : <>
-          <PaintControl title={t("车身颜色")} label={t("车身")} colors={bodyColors} value={appearance.bodyColor} fallback={DEFAULT_BODY_COLOR} setValue={bodyColor => setAppearance(current => ({...current, bodyColor}))}/>
-          <h3>{t("车身与车轮")}</h3>
-          {[...bodyParameters, ...(manifest?.adjustments ?? []).filter(item => item.kind !== 'radial')].map(item => <Parameter key={item.id} item={item} value={values[item.id] ?? item.default} setValue={value => changeParameter(item.id, value)}/>)}
-          {studToggle}
-          <PaintControl title={t("轮胎颜色")} label={t("轮胎")} colors={tireColors} value={appearance.tireColor} fallback={DEFAULT_TIRE_COLOR} setValue={tireColor => setAppearance(current => ({...current, tireColor}))}/>
-          {mosaicoToggle}
-          {!!manifest?.parameters?.length && <details open className="native-parameters"><summary>{t("Fusion 原始参数")}</summary><dl>{manifest.parameters.map((p, i) => <div key={p.id ?? i}><dt title={p.name}>{t(p.label ?? p.name)}</dt><dd title={p.expression}>{p.expression ?? `${p.value} ${p.unit ?? ''}`}</dd></div>)}</dl></details>}
-          {activePart && <div className="part-detail"><h3>{t(activePart.name)}</h3><p className="hint">{activePart.path}</p>{activePart.min && activePart.max && <p className="mono">{activePart.max.map((x, i) => (x - activePart.min[i]).toFixed(1)).join(' × ')} mm</p>}</div>}
-          <a className="cad-legacy" href="#structure">{t("返回 SophiAtom")}</a><a className="primary rail-cta" href="#motion"><Code size={17}/>{t("进入运动与代码") + " "}<CaretRight size={14}/></a></>}
-        </div></> : <><div className="rail-heading">{panelTabs}</div>
-          <div className="inspector-body">{building ? <DiyInspector diy={diy}/> : <CadPanel cad={cad}/>}</div></>}
+      <aside className="inspector">
+        <div className="rail-heading">{panelTabs}</div>
+        <div className="inspector-body">{building ? <DiyInspector diy={diy}/> : <CadPanel cad={cad}/>}</div>
       </aside>
     </main>}
 
@@ -257,8 +198,8 @@ export default function App() {
         <ExportOption icon={BoxArrowDown} title={t("完整项目包")} detail={t("参数 JSON、三维装配、动作代码、Arduino 源码和 ESP-IDF 热点控制工程")} action={packing ? t("正在打包…") : t("下载 ZIP")} disabled={!ready || packing} run={exportBundle}/>
         <ExportOption icon={Cube} title={t("当前三维装配")} detail={t("GLB 格式，保留当前装配参数，用于三维查看与交换")} action={t("下载 GLB")} disabled={!ready} run={async () => {try {saveFile('ServoCar-preview.glb', await viewer.current.exportMesh(), 'model/gltf-binary');} catch (cause) {setNotice(cause.message);}}}/>
         <ExportOption icon={Cube} title={t("Fusion 装配网格")} detail={t("STL 格式，在 Fusion 中使用「插入网格」并选择毫米")} action={t("下载 STL")} disabled={!ready} run={async () => {try {saveFile('ServoCar-Fusion-mm.stl', await viewer.current.exportStl());} catch (cause) {setNotice(cause.message);}}}/>
-        <ExportOption icon={DownloadSimple} title={t("项目参数")} detail={t("JSON 格式，包含装配配置、动作和板卡设置")} action={t("保存 JSON")} disabled={!manifest} run={saveProject}/>
-        <ExportOption icon={UploadSimple} title={t("载入已有项目")} detail={t("使用此工作台导出的同一车型参数文件")} action={t("导入 JSON")} disabled={!manifest} run={() => importer.current.click()}/>
+        <ExportOption icon={DownloadSimple} title={t("项目参数")} detail={t("JSON 格式，包含装配配置、动作和板卡设置")} action={t("保存 JSON")} disabled={!activeManifest} run={saveProject}/>
+        <ExportOption icon={UploadSimple} title={t("载入已有项目")} detail={t("使用此工作台导出的同一车型参数文件")} action={t("导入 JSON")} disabled={!activeManifest} run={() => importer.current.click()}/>
       </div>
       <CadStatus cad={cad}/>
       <p className="hint">{t("GLB 是装配网格。需要修改原生设计特征时，请打开你的 Fusion 归档。")}</p>
@@ -268,12 +209,6 @@ export default function App() {
     <input hidden ref={importer} type="file" accept="application/json,.json" onChange={event => {importFile(event.target.files?.[0]); event.target.value = '';}}/>
     {notice && <div className="toast" role="status"><span>{notice.startsWith('导出失败：') ? t('导出失败：') + t(notice.slice('导出失败：'.length)) : t(notice)}</span><button className="button icon" aria-label={t("关闭消息")} onClick={() => setNotice('')}><X/></button></div>}
   </div>;
-}
-
-function migrateValues(draft) {
-  const values = draft.values ?? {};
-  const diameter = values.wheelDiameter;
-  return draft.version === 1 && typeof diameter === 'number' ? {...values, wheelDiameter: diameter + 1} : values;
 }
 
 function PartTree({manifest, selected, setSelected, hidden, setHidden}) {
@@ -302,22 +237,6 @@ function PartTree({manifest, selected, setSelected, hidden, setHidden}) {
         </div>)}</section>;
     })}</div>
   </aside>;
-}
-
-function Parameter({item, value, setValue}) {
-  const {t} = useLanguage();
-  const [entry, setEntry] = useState(String(value));
-  useEffect(() => setEntry(String(value)), [value]);
-  const step = item.step ?? 1;
-  function commit(next) {
-    const clamped = Math.max(item.min, Math.min(item.max, next));
-    const snapped = Math.round((clamped - item.min) / step) * step + item.min;
-    const normalized = Math.max(item.min, Math.min(item.max, +snapped.toFixed(6)));
-    setEntry(String(setValue(normalized) === false ? value : normalized));
-  }
-  return <div className="param"><div className="param-line"><label htmlFor={'param-' + item.id}>{t(item.label ?? item.id)}</label><div><input id={'param-' + item.id} type="number" min={item.min} max={item.max} step={step} value={entry} onChange={event => setEntry(event.target.value)} onBlur={() => entry.trim() && Number.isFinite(+entry) ? commit(+entry) : setEntry(String(value))} onKeyDown={event => {if (event.key === 'Enter') event.currentTarget.blur();}}/><span>{item.unit ?? 'mm'}</span></div></div>
-    <input type="range" aria-label={t("{0}滑杆", t(item.label ?? item.id))} min={item.min} max={item.max} step={step} value={value} onChange={event => commit(Number(event.target.value))}/><div className="range-label mono"><span>{item.min}</span><span>{item.max}</span></div>{item.note && <p className="hint">{t(item.note)}</p>}
-  </div>;
 }
 
 function ExportOption({icon: Icon, title, detail, action, disabled, run}) {

@@ -3,7 +3,7 @@ import {normalizeMakerColors, normalizePaintColor} from './makerAppearance.mjs';
 
 export const base = import.meta.env?.BASE_URL ?? './';
 export const modelAssetUrl = (file, version) => base + 'model/' + file + (version ? '?v=' + version : '');
-export const routes = ['structure', 'assembly', 'appearance', 'motion', 'export', 'original'];
+export const routes = ['structure', 'assembly', 'appearance', 'motion', 'export'];
 export function getValues(manifest, supplied = {}) {
   const result = {};
   for (const adjustment of [...bodyParameters, ...(manifest?.adjustments ?? []).filter(item => item.kind !== 'radial')]) {
