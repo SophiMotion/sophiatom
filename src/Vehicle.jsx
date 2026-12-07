@@ -16,7 +16,8 @@ const meshLoading = '正在读取装配网格…';
 const mmVector = (arr) => new THREE.Vector3(...arr).multiplyScalar(.001);
 const partObject = (object, id) => object.getObjectByName(id)
   ?? object.children.find(node => node.userData?.id === id);
-const directions = {iso: [-1.55, 1.28, 1.72], top: [0, 1, .001], front: [-1, .05, 0], side: [0, .05, 1]};
+const directions = {iso: [-1.55, 1.28, 1.72], top: [0, 1, .001], front: [-1, .05, 0], right: [0, .05, 1]};
+const nativeDirections = {...directions, front: [0, .05, -1], right: [1, .05, 0]};
 
 function applyAssembly(state, props, includePresentation = true) {
   const {manifest, values, selected, exploded, hidden, motion} = props;
@@ -217,7 +218,8 @@ export default forwardRef(function Vehicle(props, ref) {
     }
     const state = {renderer, outline, parts: new Map(), wheels: new Map(), setView(name) {
       if (!state.car) return;
-      const dir = directions[name] ?? directions.iso;
+      const presets = manifest.nativeCad ? nativeDirections : directions;
+      const dir = presets[name] ?? presets.iso;
       const target = state.viewCenter ?? state.center;
       camera.position.copy(target).addScaledVector(new THREE.Vector3(...dir), Math.max(half * 4, .4));
       camera.zoom = 1;

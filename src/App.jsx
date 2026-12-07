@@ -24,7 +24,12 @@ const currentRoute = () => {
   const path = location.hash.slice(1).split('?')[0];
   return routes.includes(path) ? path : 'structure';
 };
-const views = [['iso','等轴'],['top','顶视'],['front','正视'],['side','侧视']];
+const views = [
+  ['iso', 'Isometric', '等轴视图'],
+  ['top', 'Top', '顶视图'],
+  ['front', 'Front', '正视图'],
+  ['right', 'Right', '右视图'],
+];
 const sections = [['structure', Cube, '结构参数'], ['assembly', Stack, '装配'], ['appearance', PaintBrush, '外观'], ['motion', Code, '运动与代码'], ['export', BoxArrowDown, '项目导出']];
 const groupNames = {drive: '车轮与舵机', structure: '底盘与上装', power: '电池与供电', electronics: '电路板'};
 const roofGridFor = (values, enabled) => {
@@ -33,7 +38,7 @@ const roofGridFor = (values, enabled) => {
 };
 
 export default function App() {
-  const {t} = useLanguage();
+  const {language, t} = useLanguage();
   const [route, setRoute] = useState(currentRoute);
   const cad = useMakerCad();
   const original = route === 'original';
@@ -190,7 +195,12 @@ export default function App() {
       {building ? <DiyLibrary diy={diy}/> : <PartTree manifest={activeManifest} selected={selected} setSelected={setSelected} hidden={hidden} setHidden={setHidden}/>}
       <section className="scene-panel" aria-label={building ? t("自由拼搭三维区域") : t("装配预览")} {...(building ? diy.dropHandlers : {})}>
         <div className="scene-head"><div><h1>{building ? t("自由拼搭") : original ? t("舵机小车") : sourceName}</h1>{original && <div className="scene-source">{building ? t("原车凸点底架") : t(sourceName)}</div>}</div>
-          <div className="view-tools"><div className="segmented">{views.map(([id, title]) => <button className={view === id ? 'active' : ''} key={id} onClick={() => selectView(id)}>{t(title)}</button>)}</div><button className={'button icon ' + (grid ? 'active' : '')} aria-label={t("显示网格")} aria-pressed={grid} onClick={() => setGrid(!grid)}><GridFour /></button></div>
+          <div className="view-tools"><div className="segmented">{views.map(([id, label, chinese]) => (
+            <button type="button" className={view === id ? 'active' : ''} key={id} aria-pressed={view === id}
+              title={language === 'zh-CN' ? chinese : undefined} onClick={() => selectView(id)}>
+              <span lang="en" translate="no">{label}</span>
+            </button>
+          ))}</div><button className={'button icon ' + (grid ? 'active' : '')} aria-label={t("显示网格")} aria-pressed={grid} onClick={() => setGrid(!grid)}><GridFour /></button></div>
         </div>
         {model()}
         <div className="scene-foot">{building ? <span aria-live="polite">{diy.message ? t(diy.message) : t("拖入组件，或先选组件再点击凸点")}</span> : <label><Stack size={17}/>{t("爆炸视图")}<input type="range" aria-label={t("爆炸程度")} min="0" max="1" step=".01" value={exploded} onChange={event => setExploded(Number(event.target.value))}/></label>}<span>{building ? t("{0} 个拼搭件", diy.pieces.length) : ready ? t("{0} 个零件", ready) : t("装配预览")} <i/>{" " + t("毫米")}</span></div>
