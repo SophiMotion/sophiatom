@@ -237,7 +237,7 @@ export default function App() {
     {route === 'export' && <main className="export-layout"><section className="export-copy">
       <h1>{t("导出项目")}</h1><p>{t("保存结构参数、动作程序和控制代码，便于继续编辑或在另一台电脑恢复。")}</p>
       <div className="export-options">
-        <ExportOption icon={Cube} title={t("STEP 实体装配")} detail={t("根据当前参数在本机生成 STEP 实体装配。")} action={t(cad.busy ? "正在生成 CAD…" : "下载 STEP")} disabled={!cad.canDownload} run={cad.download}/>
+        <ExportOption icon={Cube} title={t("STEP 实体装配")} detail={t("根据当前参数生成 STEP 实体装配。")} action={t(cad.busy ? "正在生成 CAD…" : "下载 STEP")} disabled={!cad.canDownload} run={cad.download}/>
         <ExportOption icon={BoxArrowDown} title={t("完整项目包")} detail={t("参数 JSON、三维装配、动作代码、Arduino 源码和 ESP-IDF 热点控制工程")} action={packing ? t("正在打包…") : t("下载 ZIP")} disabled={!ready || packing} run={exportBundle}/>
         <ExportOption icon={Cube} title={t("当前三维装配")} detail={t("GLB 格式，保留当前装配参数，用于三维查看与交换")} action={t("下载 GLB")} disabled={!ready} run={async () => {try {saveFile('ServoCar-preview.glb', await viewer.current.exportMesh(), 'model/gltf-binary');} catch (cause) {setNotice(cause.message);}}}/>
         <ExportOption icon={Cube} title={t("Fusion 装配网格")} detail={t("STL 格式，在 Fusion 中使用「插入网格」并选择毫米")} action={t("下载 STL")} disabled={!ready} run={async () => {try {saveFile('ServoCar-Fusion-mm.stl', await viewer.current.exportStl());} catch (cause) {setNotice(cause.message);}}}/>

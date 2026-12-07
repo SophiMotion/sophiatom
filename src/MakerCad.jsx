@@ -3,10 +3,11 @@ import {ArrowsClockwise, DownloadSimple} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
 import {base, saveFile} from './project.mjs';
 import {cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadValues, validateCadValues} from './makerCad.mjs';
+import {browserCadRequest} from './browserCad.mjs';
 
 const storageKey = 'servo-car-studio-makerfair-v1';
 const api = '/api/cad';
-const localCad = ['127.0.0.1', 'localhost'].includes(location.hostname);
+const loopback = ['127.0.0.1', 'localhost'].includes(location.hostname);
 
 function readCadValues() {
   try { return restoreCadValues(JSON.parse(localStorage.getItem(storageKey))); }
@@ -18,6 +19,7 @@ function sameValues(left, right) {
 }
 
 const errors = {
+  "CAD_BROWSER_UNAVAILABLE": "无法启动浏览器 CAD 引擎。请使用更新的浏览器。",
   "CAD_OFFLINE": "本地 CAD 引擎不可用。",
   "CAD_BUSY": "本地 CAD 引擎正在处理另一个模型。",
   "CAD_TIMEOUT": "生成 CAD 文件超时。",
@@ -53,11 +55,13 @@ function requestStep(model) {
 export function useMakerCad() {
   const [stock, setStock] = useState(null);
   const [result, setResult] = useState(null);
-  const [inputs, setInputs] = useState(() => localCad ? readCadValues() : cadDefaults);
+  const [inputs, setInputs] = useState(readCadValues);
   const [operation, setOperation] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [failure, setFailure] = useState(null);
-  const [online, setOnline] = useState(false);
+  const [engine, setEngine] = useState(loopback ? 'checking' : 'browser');
+  const localCad = engine === 'station';
+  const online = engine !== 'checking';
   const latestInputs = useRef(inputs);
   const running = useRef(false);
 
@@ -72,11 +76,12 @@ export function useMakerCad() {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    if (!localCad) return;
+    if (!loopback) return;
     const controller = new AbortController();
     const update = () => fetch(api + '/status', {signal: controller.signal})
-      .then(response => response.json()).then(status => setOnline(status.online))
-      .catch(() => {if (!controller.signal.aborted) setOnline(false);});
+      .then(response => response.ok ? response.json() : null)
+      .then(status => {if (!controller.signal.aborted) setEngine(status?.online ? 'station' : 'browser');})
+      .catch(() => {if (!controller.signal.aborted) setEngine('browser');});
     update();
     const timer = setInterval(update, 4000);
     return () => {clearInterval(timer); controller.abort();};
@@ -117,7 +122,7 @@ export function useMakerCad() {
     replaceInputs(cadDefaults);
   }
   function load(savedValues) {
-    if (localCad && savedValues) {
+    if (savedValues) {
       replaceInputs(restoreCadValues(savedValues));
     }
   }
@@ -129,15 +134,27 @@ export function useMakerCad() {
     setOperation(download ? 'download' : 'preview');
     try {
       const matches = model && sameValues(model.values, values);
-      let generated = matches ? model : await requestModel(values, stock.source);
-      if (download) {
-        let response = await requestStep(generated);
-        if (response.status === 404 && generated.stepUrl) {
-          generated = await requestModel(values, stock.source);
-          response = await requestStep(generated);
+      let generated = model;
+      if (!matches) {
+        if (localCad) generated = await requestModel(values, stock.source);
+        else {
+          const preview = await browserCadRequest('preview', values, {parts: stock.parts, wheels: stock.wheels});
+          generated = {...stock, ...preview, values, browserCad: true};
         }
-        if (!response.ok) throw new Error('CAD_EXPORT_FAILED');
-        saveFile(cadStepFilename, await response.blob(), 'model/step');
+      }
+      if (download) {
+        if (generated.browserCad) {
+          const bytes = await browserCadRequest('download', values);
+          saveFile(cadStepFilename, bytes, 'model/step');
+        } else {
+          let response = await requestStep(generated);
+          if (response.status === 404 && generated.stepUrl) {
+            generated = await requestModel(values, stock.source);
+            response = await requestStep(generated);
+          }
+          if (!response.ok) throw new Error('CAD_EXPORT_FAILED');
+          saveFile(cadStepFilename, await response.blob(), 'model/step');
+        }
       }
       if (sameValues(latestInputs.current, values)) {
         setResult(generated === stock ? null : generated);
@@ -152,7 +169,7 @@ export function useMakerCad() {
       running.current = false;
       setOperation(null);
     }
-  }, [stock, model, values]);
+  }, [stock, model, values, localCad]);
 
   useEffect(() => {
     if (!pendingPreview || operation) return;
@@ -176,17 +193,17 @@ export function CadPanel({cad}) {
   const {t} = useLanguage();
   return <section className="native-cad-panel">
     <h2>{t('CAD 参数')}</h2>
-    <div className="cad-link-state" role="status">{t(!cad.localCad ? '标准 CAD 模型' : cad.online ? '本地 CAD 引擎就绪' : '本地 CAD 引擎不可用。')}</div>
+    <div className="cad-link-state" role="status">{t(cad.localCad ? '本地 CAD 引擎就绪' : '浏览器 CAD')}</div>
     <div>
       {cadParameters.map(({name, label, unit, min, max}) => <div className="cad-param" key={name}>
         <label htmlFor={'cad-' + name}>{t(label)}<small>{name}</small></label>
         <div className="cad-field"><input id={'cad-' + name} type="number" step={unit ? 'any' : 1} required
               min={min} max={max} value={cad.inputs[name]}
-              readOnly={!cad.localCad} onChange={event => cad.edit(name, event.target.value)} disabled={cad.downloading}/>{unit && <span>{unit}</span>}</div>
+              onChange={event => cad.edit(name, event.target.value)} disabled={cad.downloading}/>{unit && <span>{unit}</span>}</div>
       </div>)}
       <div className="cad-actions">
         <button className="primary" type="button" onClick={cad.download} disabled={!cad.canDownload}><DownloadSimple size={16}/>{t(cad.downloading ? '正在生成 CAD…' : '下载 STEP')}</button>
-        {cad.localCad && <button className="button" type="button" disabled={cad.downloading} onClick={cad.restore}><ArrowsClockwise size={16}/>{t('恢复默认')}</button>}
+        <button className="button" type="button" disabled={cad.downloading} onClick={cad.restore}><ArrowsClockwise size={16}/>{t('恢复默认')}</button>
       </div>
     </div>
 
@@ -200,12 +217,9 @@ export function CadStatus({cad}) {
   return cad.error ? <div className="error cad-status" role="alert">
       <p>{t(cad.error.message, ...(cad.error.values ?? []).map(value => t(value)))}</p>{cad.error.detail && <p>{cad.error.detail}</p>}
     </div>
-    : <p className="hint cad-status" role="status">{t(!cad.localCad
-      ? '在本地 CAD 工作台修改尺寸并生成相应的 STEP 文件。'
-      : cad.busy ? '正在本地生成实体和 STEP 文件。'
+    : <p className="hint cad-status" role="status">{t(cad.busy
+      ? '正在根据当前参数生成 CAD 几何。'
       : cad.dirty ? (cad.online ? '预览会在停止编辑后自动更新。' : '本地 CAD 引擎可用后会自动更新预览。')
-      : '预览与已应用的 CAD 参数一致。')}{!cad.localCad && <>
-        {' '}<a href="http://127.0.0.1:5186/#structure">{t('打开本地 CAD 工作台')}</a>
-      </>}</p>;
+      : '预览与已应用的 CAD 参数一致。')}</p>;
 }
 

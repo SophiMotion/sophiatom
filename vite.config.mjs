@@ -25,8 +25,18 @@ const prepareStockStep = {
   },
 };
 
+const cadLicenses = {
+  name: 'browser-cad-licenses',
+  async generateBundle() {
+    for (const name of ['LICENSE-MIT', 'LICENSE_LGPL_21.txt', 'OCCT_LGPL_EXCEPTION.txt', 'LICENSE_RAPIDJSON.txt', 'SOURCE.txt']) {
+      const source = await readFile(new URL('./node_modules/occt-wasm/' + name, import.meta.url));
+      this.emitFile({type: 'asset', fileName: 'licenses/occt-wasm/' + name, source});
+    }
+  },
+};
+
 export default defineConfig({
-  base: './', plugins: [prepareStockStep, react()],
+  base: './', plugins: [prepareStockStep, react(), cadLicenses],
   build: {target: 'es2022', chunkSizeWarningLimit: 650, rollupOptions: {output: {
     manualChunks: {three: ['three', 'three/addons/controls/OrbitControls.js', 'three/addons/loaders/GLTFLoader.js', 'three/addons/exporters/GLTFExporter.js']},
   }}},

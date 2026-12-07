@@ -19,6 +19,29 @@ const partObject = (object, id) => object.getObjectByName(id)
 const directions = {iso: [-1.55, 1.28, 1.72], top: [0, 1, .001], front: [-1, .05, 0], right: [0, .05, 1]};
 const nativeDirections = {...directions, front: [0, .05, -1], right: [1, .05, 0]};
 
+function applyCadGeometry(car, manifest) {
+  for (const [id, shift] of Object.entries(manifest.cadShifts ?? {})) {
+    partObject(car, id)?.position.add(mmVector(shift));
+  }
+  for (const [id, {positions, normals, indices}] of Object.entries(manifest.cadMeshes ?? {})) {
+    const part = partObject(car, id);
+    if (!part) continue;
+    let material;
+    part.traverse(child => {
+      if (child.isMesh) material ??= Array.isArray(child.material) ? child.material[0] : child.material;
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions.slice(), 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    geometry.computeBoundingBox();
+    geometry.boundingBox.getCenter(part.position);
+    geometry.translate(-part.position.x, -part.position.y, -part.position.z);
+    part.clear();
+    part.add(new THREE.Mesh(geometry, material));
+  }
+}
+
 function applyAssembly(state, props, includePresentation = true) {
   const {manifest, values, selected, exploded, hidden, motion} = props;
   const assemblyFrame = includePresentation ? props.assemblyFrame : null;
@@ -241,6 +264,7 @@ export default forwardRef(function Vehicle(props, ref) {
     new GLTFLoader().load(manifest.glbUrl ?? (base + 'model/' + manifest.glb), (asset) => {
       if (cancelled) { disposeModel(asset.scene); return; }
       const car = asset.scene;
+      if (manifest.browserCad) applyCadGeometry(car, manifest);
       car.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(car);
       state.center = box.getCenter(new THREE.Vector3());

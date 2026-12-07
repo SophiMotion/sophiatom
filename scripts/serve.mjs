@@ -7,7 +7,7 @@ import path from 'node:path';
 import {createFlashStation} from './flash-station.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('../dist', import.meta.url)));
-const mime = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.step': 'model/step', '.glb': 'model/gltf-binary', '.png': 'image/png'};
+const mime = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.step': 'model/step', '.glb': 'model/gltf-binary', '.png': 'image/png', '.wasm': 'application/wasm'};
 const stationMode = process.argv.includes('--station');
 const port = Number(stationMode ? process.env.SERVO_STATION_PORT ?? 5191 : process.env.SERVO_STUDIO_PORT ?? 5186);
 const station = stationMode ? createFlashStation(port) : null;
