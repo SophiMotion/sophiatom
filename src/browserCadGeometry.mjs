@@ -1,5 +1,5 @@
 import {BooleanOp} from 'occt-wasm';
-import {cadDefaults, cadModelName, spoilerShift, validateCadValues} from './makerCad.mjs';
+import {attachmentShift, cadAttachments, cadDefaults, cadModelName, validateCadValues} from './makerCad.mjs';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -197,14 +197,15 @@ export function buildBrowserAssembly(kernel, stockParts, input) {
   });
 }
 
-export function mountedSpoiler(kernel, step, values) {
-  const shape = solid(kernel, kernel.importStep(step), 'Spoiler');
-  const [x, height, length] = spoilerShift(values);
+export function mountedAttachment(kernel, id, step, values) {
+  const {stepName: name} = cadAttachments.find(attachment => attachment.id === id);
+  const shape = solid(kernel, kernel.importStep(step), name);
+  const [x, height, length] = attachmentShift(id, values);
   const matrix = identity.slice();
   matrix[3] += x;
   matrix[7] -= length;
   matrix[11] += height;
-  return {name: 'Spoiler', shape, matrix};
+  return {name, shape, matrix};
 }
 
 export function exportBrowserStep(kernel, parts) {

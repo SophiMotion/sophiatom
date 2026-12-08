@@ -75,6 +75,12 @@
   font-size: 12px;
 }
 
+.accessory-option + .accessory-option {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
 @media (max-width: 760px) {
   .appearance-layout { grid-template-columns: 1fr; }
   .appearance-scene { min-height: clamp(270px, 47vh, 410px); }

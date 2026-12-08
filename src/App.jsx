@@ -43,7 +43,7 @@ export default function App() {
   const [route, setRoute] = useState(currentRoute);
   const [previousDesign, setPreviousDesign] = useState(() => previousProjectFields(draft));
   const [appearance, setAppearance] = useState(() => normalizeAppearance(draft.appearance));
-  const cad = useMakerCad(appearance.spoiler);
+  const cad = useMakerCad(appearance.spoiler, appearance.phoneMount);
   const [pane, setPane] = useState('parameters');
   const [cadRoof, setCadRoof] = useState(null);
   const [remoteSource, setRemoteSource] = useState(() => normalizeRemoteSource(draft.remoteSource) ?? initialRemoteSource);
@@ -189,8 +189,8 @@ export default function App() {
     {route === 'assembly' && <main><AssemblyGuide manifest={activeManifest} ready={ready > 0} scene={model}/></main>}
 
     {route === 'appearance' && <AppearancePanel scene={model} colors={appearance.makerColors}
-      spoiler={cad.spoiler} spoilerMounted={appearance.spoiler}
-      setSpoiler={spoiler => setAppearance(current => ({...current, spoiler}))}
+      attachments={cad.attachments} appearance={appearance}
+      setAttachment={(id, mounted) => setAppearance(current => ({...current, [id]: mounted}))}
       setColor={(id, color) => setAppearance(current => ({...current, makerColors: {...current.makerColors, [id]: color}}))}/>}
 
     {route === 'motion' && <main><Motion plan={plan} setPlan={setPlan} hardware={hardware} setHardware={setHardware} scene={model} remoteSource={remoteSource} setRemoteSource={setRemoteSource} nativeCad/></main>}

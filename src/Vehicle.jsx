@@ -294,16 +294,21 @@ export default forwardRef(function Vehicle(props, ref) {
       const asset = await loader.loadAsync(manifest.glbUrl ?? modelAssetUrl(manifest.glb, manifest.source?.sha256));
       const car = asset.scene;
       try {
-        if (!cancelled && manifest.accessoryGlb) {
-          const accessory = await loader.loadAsync(modelAssetUrl(manifest.accessoryGlb, manifest.spoiler?.sha256));
-          car.add(...accessory.scene.children.slice());
+        if (!cancelled && manifest.attachments?.length) {
+          const loaded = await Promise.allSettled(manifest.attachments.map(({glb, sha256}) =>
+            loader.loadAsync(modelAssetUrl(glb, sha256))));
+          for (const result of loaded) {
+            if (result.status === 'fulfilled') car.add(...result.value.scene.children.slice());
+          }
+          const failure = loaded.find(result => result.status === 'rejected');
+          if (failure) throw failure.reason;
         }
       } catch (error) {
         disposeModel(car);
         throw error;
       }
       if (cancelled) { disposeModel(car); return; }
-      if (manifest.browserCad || manifest.accessoryGlb) applyCadGeometry(car, manifest);
+      if (manifest.browserCad || manifest.attachments?.length) applyCadGeometry(car, manifest);
       car.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(car);
       state.center = box.getCenter(new THREE.Vector3());

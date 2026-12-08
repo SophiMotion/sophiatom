@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowsClockwise, DownloadSimple} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
 import {modelAssetUrl, saveFile} from './project.mjs';
-import {cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadValues, validateCadValues, withSpoiler} from './makerCad.mjs';
+import {cadAttachments, cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadValues, validateCadValues, withAttachments} from './makerCad.mjs';
 import {browserCadRequest} from './browserCad.mjs';
 
 const storageKey = 'servo-car-studio-makerfair-v1';
@@ -52,7 +52,7 @@ function requestStep(model) {
 }
 
 
-export function useMakerCad(spoilerMounted) {
+export function useMakerCad(spoilerMounted, phoneMountMounted) {
   const [stock, setStock] = useState(null);
   const [result, setResult] = useState(null);
   const [inputs, setInputs] = useState(readCadValues);
@@ -100,8 +100,13 @@ export function useMakerCad(spoilerMounted) {
   }, [inputs]);
   const {values} = validation;
   const model = result ?? stock;
-  const spoiler = stock?.spoiler;
-  const previewModel = useMemo(() => withSpoiler(model, spoilerMounted && spoiler), [model, spoilerMounted, spoiler]);
+  const attachments = useMemo(() => cadAttachments.filter(({id}) => stock?.[id])
+    .map(attachment => ({...stock[attachment.id], ...attachment})), [stock]);
+  const mounted = useMemo(() => {
+    const selected = {spoiler: spoilerMounted, phoneMount: phoneMountMounted};
+    return attachments.filter(({id}) => selected[id]);
+  }, [attachments, spoilerMounted, phoneMountMounted]);
+  const previewModel = useMemo(() => withAttachments(model, mounted), [model, mounted]);
   const activeValues = model?.values ?? cadDefaults;
   const dirty = !sameValues(inputs, activeValues);
   const currentFailure = failure?.inputs === inputs ? failure : null;
@@ -145,9 +150,9 @@ export function useMakerCad(spoilerMounted) {
         }
       }
       if (download) {
-        const spoilerUrl = spoilerMounted && spoiler ? modelAssetUrl(spoiler.step, spoiler.sha256) : null;
-        if (generated.browserCad || spoilerUrl) {
-          const bytes = await browserCadRequest('download', values, {spoilerUrl});
+        if (generated.browserCad || mounted.length) {
+          const attachmentFiles = mounted.map(({id, step, sha256}) => ({id, url: modelAssetUrl(step, sha256)}));
+          const bytes = await browserCadRequest('download', values, {attachmentFiles});
           saveFile(cadStepFilename, bytes, 'model/step');
         } else {
           let response = await requestStep(generated);
@@ -172,7 +177,7 @@ export function useMakerCad(spoilerMounted) {
       running.current = false;
       setOperation(null);
     }
-  }, [stock, model, values, localCad, spoilerMounted, spoiler]);
+  }, [stock, model, values, localCad, mounted]);
 
   useEffect(() => {
     if (!pendingPreview || operation) return;
@@ -181,7 +186,7 @@ export function useMakerCad(spoilerMounted) {
   }, [pendingPreview, operation, waitingForEngine, build]);
 
   return {
-    model: previewModel, spoiler, inputs, dirty, online, localCad,
+    model: previewModel, attachments, inputs, dirty, online, localCad,
     previewProgress: pendingPreview ? (operation ? "正在更新 CAD 模型…" : "等待更新 CAD 模型…") : null,
     projectValues: values ?? activeValues,
     error: loadError ?? validation.error ?? currentFailure,

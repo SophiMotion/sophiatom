@@ -5,7 +5,7 @@ import {bodyColors, modelAssetUrl, tireColors} from './project.mjs';
 import PaintControl from './PaintControl.jsx';
 import './appearancePanel.css';
 
-export default function AppearancePanel({scene, colors, setColor, spoiler, spoilerMounted, setSpoiler}) {
+export default function AppearancePanel({scene, colors, setColor, attachments, appearance, setAttachment}) {
   const {t} = useLanguage();
   return <main className="appearance-page">
     <h1>{t('外观与附件')}</h1>
@@ -25,14 +25,14 @@ export default function AppearancePanel({scene, colors, setColor, spoiler, spoil
           <PuzzlePiece size={22} aria-hidden="true"/>
           <div>
             <h2 id="accessory-attachments">{t('附件安装')}</h2>
-            {spoiler && <>
+            {attachments.map(({id, part, description, downloadLabel, step, sha256}) => <div className="accessory-option" key={id}>
               <label className="mosaico-toggle">
-                <span><b>{t('尾翼')}</b><small>{t('安装在车身后部')}</small></span>
-                <input type="checkbox" role="switch" checked={spoilerMounted}
-                  onChange={event => setSpoiler(event.target.checked)}/>
+                <span><b>{t(part.name)}</b><small>{t(description)}</small></span>
+                <input type="checkbox" role="switch" aria-label={t(part.name)} checked={appearance[id]}
+                  onChange={event => setAttachment(id, event.target.checked)}/>
               </label>
-              <a href={modelAssetUrl(spoiler.step, spoiler.sha256)} download={spoiler.step}>{t('下载尾翼 STEP')}</a>
-            </>}
+              <a href={modelAssetUrl(step, sha256)} download={step}>{t(downloadLabel)}</a>
+            </div>)}
           </div>
         </section>
       </div>

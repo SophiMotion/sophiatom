@@ -541,6 +541,11 @@ const english = {
   "尾翼": "Spoiler",
   "安装在车身后部": "Mounts at the rear of the car",
   "下载尾翼 STEP": "Download spoiler STEP",
+  "手机支架": "Phone mount",
+  "安装在顶板凸点上": "Mounts onto the top plate studs",
+  "下载手机支架 STEP": "Download phone mount STEP",
+  "安装手机支架": "Install the phone mount",
+  "将支架底部的插孔对准顶板凸点，然后从上方装入。": "Align the sockets with the top plate studs and lower the phone mount into place.",
   "Body": "body",
   "Tire": "tire"
 };

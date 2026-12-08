@@ -400,5 +400,27 @@
         73.52004945278168
       ]
     }
+  },
+  "phoneMount": {
+    "step": "SophiAtom-Phone-Mount.step",
+    "glb": "SophiAtom-Phone-Mount.glb",
+    "sha256": "a280650c2e37f0c967cc6e381ec4b6149c6105afeb73b64c6ebeca3cb1824542",
+    "sourceSha256": "e50308dba04816c20b043ee48994276128e1759054f8537f4aa56c4d6ca41ecd",
+    "part": {
+      "id": "phone-mount-1",
+      "name": "手机支架",
+      "path": "SophiAtom › Phone Mount",
+      "group": "accessories",
+      "min": [
+        -28.00000086426735,
+        37.00000047683716,
+        -10.237344540655613
+      ],
+      "max": [
+        28.00000086426735,
+        100.4355177283287,
+        38.29555958509445
+      ]
+    }
   }
 }

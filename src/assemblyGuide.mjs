@@ -50,18 +50,33 @@ export const assemblySteps = [
   },
 ];
 
-export const assemblyStepsWithSpoiler = [...assemblySteps, {
-  title: '安装尾翼',
-  detail: '将尾翼放到顶板后部的安装位置。',
-  parts: [['spoiler', 0, .045]],
-}];
+const accessorySteps = [
+  {
+    title: '安装尾翼',
+    detail: '将尾翼放到顶板后部的安装位置。',
+    parts: [['spoiler', 0, .045]],
+  },
+  {
+    title: '安装手机支架',
+    detail: '将支架底部的插孔对准顶板凸点，然后从上方装入。',
+    parts: [['phone mount', 0, .055]],
+  },
+];
 
-const placements = new Map(assemblyStepsWithSpoiler.flatMap(({parts}, step) =>
-  parts.map(([name, delay, distance, sideways]) => [name, {step, delay, distance, sideways}])));
+function componentName({path, name}) {
+  return (path ?? name).split('›').at(-1).trim().replace(/:\d+$/, '').toLowerCase();
+}
 
-export function assemblyTimeline(parts) {
+export function assemblyStepsFor(parts) {
+  const components = new Set(parts.map(componentName));
+  return [...assemblySteps, ...accessorySteps.filter(step => components.has(step.parts[0][0]))];
+}
+
+export function assemblyTimeline(parts, steps = assemblyStepsFor(parts)) {
+  const placements = new Map(steps.flatMap(({parts}, step) =>
+    parts.map(([name, delay, distance, sideways]) => [name, {step, delay, distance, sideways}])));
   return parts.map(({id, path, name, min, max}) => {
-    const component = (path ?? name).split('›').at(-1).trim().replace(/:\d+$/, '').toLowerCase();
+    const component = componentName({path, name});
     const match = component.startsWith('3d_pcb') ? 'controller' : component;
     const {step, delay, distance, sideways} = placements.get(match)
       ?? {step: assemblySteps.length - 1, delay: 0, distance: .025};

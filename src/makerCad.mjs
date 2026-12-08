@@ -14,24 +14,34 @@ export const cadParameters = [
 ];
 export const cadDefaults = Object.freeze(Object.fromEntries(cadParameters.map(({name, default: value}) => [name, value])));
 
-export function spoilerShift(values) {
-  return [0, values.height_base_1 - cadDefaults.height_base_1, values.length_base_1 - cadDefaults.length_base_1];
+export const cadAttachments = [
+  {id: 'spoiler', stepName: 'Spoiler', description: '安装在车身后部', downloadLabel: '下载尾翼 STEP'},
+  {id: 'phoneMount', stepName: 'Phone Mount', description: '安装在顶板凸点上', downloadLabel: '下载手机支架 STEP'},
+];
+
+export function attachmentShift(id, values) {
+  const length = values.length_base_1 - cadDefaults.length_base_1;
+  // The phone mount follows the center of the stud grid. The spoiler follows the rear edge.
+  return [0, values.height_base_1 - cadDefaults.height_base_1, id === 'phoneMount' ? length / 2 : length];
 }
 
-export function withSpoiler(model, spoiler) {
-  if (!model || !spoiler) return model;
-  const {part} = spoiler;
-  const shift = spoilerShift(model.values);
-  return {
-    ...model,
-    spoiler,
-    accessoryGlb: spoiler.glb,
-    parts: [...model.parts, {
+export function withAttachments(model, attachments) {
+  if (!model || !attachments.length) return model;
+  const cadShifts = {...model.cadShifts};
+  const parts = attachments.map(({id, part}) => {
+    const shift = attachmentShift(id, model.values);
+    cadShifts[part.id] = shift;
+    return {
       ...part,
       min: part.min.map((value, axis) => value + shift[axis]),
       max: part.max.map((value, axis) => value + shift[axis]),
-    }],
-    cadShifts: {...model.cadShifts, [part.id]: shift},
+    };
+  });
+  return {
+    ...model,
+    attachments,
+    parts: [...model.parts, ...parts],
+    cadShifts,
   };
 }
 

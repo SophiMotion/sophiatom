@@ -4,7 +4,7 @@ import test from 'node:test';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {readCadRoofGrid} from '../src/cadRoofGrid.mjs';
 import {cellToWorld, hasStud, placePiece, worldToCell} from '../src/diy.mjs';
-import {withSpoiler} from '../src/makerCad.mjs';
+import {withAttachments} from '../src/makerCad.mjs';
 
 test('the stock roof grid picks full studs and reserves the mounted hardware', async () => {
   const folder = new URL('../public/model/', import.meta.url);
@@ -25,7 +25,11 @@ test('the stock roof grid picks full studs and reserves the mounted hardware', a
 
   const selected = {type: 'brick-1x1', col: 0, row: 4};
   assert.ok(placePiece([], selected, {grid: roof, reserved: roof.keepouts}).ok);
-  const mounted = withSpoiler(manifest, manifest.spoiler);
+  const mounted = withAttachments(manifest, [{...manifest.spoiler, id: 'spoiler'}]);
   const withAccessory = readCadRoofGrid(top, mounted.parts);
   assert.equal(placePiece([], selected, {grid: withAccessory, reserved: withAccessory.keepouts}).code, 'reserved');
+  const withPhone = withAttachments(manifest, [{...manifest.phoneMount, id: 'phoneMount'}]);
+  const phoneRoof = readCadRoofGrid(top, withPhone.parts);
+  assert.equal(placePiece([], {type: 'brick-1x1', col: 3, row: -2},
+    {grid: phoneRoof, reserved: phoneRoof.keepouts}).code, 'reserved');
 });

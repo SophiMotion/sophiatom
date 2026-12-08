@@ -1,6 +1,6 @@
 import {OcctKernel} from 'occt-wasm';
 import createModule from 'occt-wasm/dist/occt-wasm.js';
-import {buildBrowserAssembly, exportBrowserStep, mountedSpoiler, openStockCad} from './browserCadGeometry.mjs';
+import {buildBrowserAssembly, exportBrowserStep, mountedAttachment, openStockCad} from './browserCadGeometry.mjs';
 
 let session;
 let current;
@@ -75,7 +75,7 @@ function preview(kernel, parts, manifest) {
   return {result: {parts: previewParts, wheels, cadMeshes: meshes, cadShifts: shifts}, transfers};
 }
 
-self.onmessage = async ({data: {type, values, manifest, assets, spoiler}}) => {
+self.onmessage = async ({data: {type, values, manifest, assets, attachments}}) => {
   try {
     const {kernel, stock, checkpoint} = await (session ??= init(assets));
     const key = JSON.stringify(values);
@@ -87,7 +87,8 @@ self.onmessage = async ({data: {type, values, manifest, assets, spoiler}}) => {
     if (type === 'download') {
       const temp = kernel.checkpoint();
       try {
-        const parts = spoiler ? [...current.parts, mountedSpoiler(kernel, spoiler, values)] : current.parts;
+        const mounted = attachments.map(({id, step}) => mountedAttachment(kernel, id, step, values));
+        const parts = [...current.parts, ...mounted];
         const step = exportBrowserStep(kernel, parts);
         if (!step.startsWith('ISO-10303-21;')) throw new Error('CAD_EXPORT_FAILED');
         const bytes = new TextEncoder().encode(step);

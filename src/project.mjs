@@ -31,6 +31,7 @@ export function normalizeAppearance(input) {
     expandStuds: input?.expandStuds !== false,
     mosaico: input?.mosaico === true,
     spoiler: input?.spoiler === true,
+    phoneMount: input?.phoneMount === true,
   };
 }
 export function saveFile(name, data, type = 'application/octet-stream') {

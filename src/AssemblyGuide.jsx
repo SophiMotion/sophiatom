@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowCounterClockwise, CaretLeft, CaretRight, Check, Pause, Play} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
-import {assemblyFrame, assemblySteps, assemblyStepsWithSpoiler, assemblyTimeline} from './assemblyGuide.mjs';
+import {assemblyFrame, assemblyStepsFor, assemblyTimeline} from './assemblyGuide.mjs';
 import './assemblyGuide.css';
 
 const durationPerStep = 1700;
@@ -11,9 +11,12 @@ export default function AssemblyGuide({manifest, ready, scene}) {
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const animation = useRef(0);
-  const timeline = useMemo(() => assemblyTimeline(manifest?.parts ?? []), [manifest]);
+  const {steps, timeline} = useMemo(() => {
+    const parts = manifest?.parts ?? [];
+    const steps = assemblyStepsFor(parts);
+    return {steps, timeline: assemblyTimeline(parts, steps)};
+  }, [manifest]);
   const frame = useMemo(() => assemblyFrame(timeline, position), [timeline, position]);
-  const steps = manifest?.accessoryGlb ? assemblyStepsWithSpoiler : assemblySteps;
   const stepCount = steps.length;
   const index = Math.min(Math.floor(position), stepCount - 1);
   const step = steps[index];

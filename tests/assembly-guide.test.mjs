@@ -1,10 +1,20 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assemblySteps, assemblyStepsWithSpoiler, assemblyTimeline, assemblyFrame} from '../src/assemblyGuide.mjs';
+import {assemblySteps, assemblyStepsFor, assemblyTimeline, assemblyFrame} from '../src/assemblyGuide.mjs';
+import {normalizeAppearance} from '../src/project.mjs';
 
-const {parts, spoiler} = JSON.parse(readFileSync(new URL('../public/model/SophiAtom.json', import.meta.url)));
+const {parts, spoiler, phoneMount} = JSON.parse(readFileSync(new URL('../public/model/SophiAtom.json', import.meta.url)));
 const distribution = [1, 1, 2, 4, 6, 1, 1, 1, 1];
+
+test('saved projects restore the two attachments independently', () => {
+  const legacy = normalizeAppearance({spoiler: true});
+  assert.equal(legacy.spoiler, true);
+  assert.equal(legacy.phoneMount, false);
+  const phoneOnly = normalizeAppearance({phoneMount: true});
+  assert.equal(phoneOnly.spoiler, false);
+  assert.equal(phoneOnly.phoneMount, true);
+});
 
 test('the assembly stages cover every native CAD component, including regenerated names', () => {
   for (const model of [parts, parts.map(part => ({...part, path: part.path + ':1'}))]) {
@@ -26,13 +36,27 @@ test('installed pieces stay seated and future pieces stay hidden', () => {
 });
 
 test('Mosaico is seated before the optional spoiler step', () => {
-  const timeline = assemblyTimeline([...parts, spoiler.part]);
+  const model = [...parts, spoiler.part];
+  const timeline = assemblyTimeline(model);
   const mosaico = parts.find(part => part.name === 'Mosaico');
   const start = assemblyFrame(timeline, assemblySteps.length - .5);
   assert.ok(start.get(mosaico.id)[1] > 0);
   assert.ok(!start.has(spoiler.part.id));
-  const end = assemblyFrame(timeline, assemblyStepsWithSpoiler.length);
+  const end = assemblyFrame(timeline, assemblyStepsFor(model).length);
   assert.deepEqual(end.get(mosaico.id), [0, 0, 0]);
   assert.deepEqual(end.get(spoiler.part.id), [0, 0, 0]);
+});
+
+test('the phone mount adds its own step with or without the spoiler', () => {
+  for (const others of [[], [spoiler.part]]) {
+    const model = [...parts, ...others, phoneMount.part];
+    const steps = assemblyStepsFor(model);
+    const timeline = assemblyTimeline(model);
+    const start = assemblyFrame(timeline, steps.length - 1);
+    assert.equal(steps.at(-1).title, '安装手机支架');
+    assert.equal(steps.length, assemblySteps.length + others.length + 1);
+    assert.ok(start.get(phoneMount.part.id)[1] > 0);
+    assert.deepEqual(assemblyFrame(timeline, steps.length).get(phoneMount.part.id), [0, 0, 0]);
+  }
 });
 

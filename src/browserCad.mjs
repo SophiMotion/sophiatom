@@ -9,10 +9,10 @@ async function loadAsset(url) {
   return response.arrayBuffer();
 }
 
-export async function browserCadRequest(type, values, {manifest, spoilerUrl} = {}) {
-  let assets, spoiler;
+export async function browserCadRequest(type, values, {manifest, attachmentFiles = []} = {}) {
+  let assets, attachments;
   try {
-    if (spoilerUrl) spoiler = await loadAsset(spoilerUrl);
+    attachments = await Promise.all(attachmentFiles.map(async ({id, url}) => ({id, step: await loadAsset(url)})));
     if (!worker) {
       const [wasm, source] = await Promise.all([loadAsset(wasmUrl), loadAsset(sourceUrl)]);
       assets = {wasm, source};
@@ -45,7 +45,7 @@ export async function browserCadRequest(type, values, {manifest, spoilerUrl} = {
     active.addEventListener('message', onMessage);
     active.addEventListener('error', onWorkerError);
     const transfers = assets ? [assets.wasm, assets.source] : [];
-    if (spoiler) transfers.push(spoiler);
-    active.postMessage({type, values, manifest, assets, spoiler}, transfers);
+    transfers.push(...attachments.map(({step}) => step));
+    active.postMessage({type, values, manifest, assets, attachments}, transfers);
   });
 }
