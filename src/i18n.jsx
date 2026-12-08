@@ -1,11 +1,11 @@
 import {createContext, useContext, useEffect, useMemo, useState} from 'react';
-import {translate} from './translations.mjs';
+import {languageOptions, normalizeLanguage, translate} from './translations.mjs';
 
 const storageKey = 'servo-car-studio-language';
 const LanguageContext = createContext(null);
 
 function readLanguage() {
-  try { return localStorage.getItem(storageKey) === 'en' ? 'en' : 'zh-CN'; }
+  try { return normalizeLanguage(localStorage.getItem(storageKey)); }
   catch { return 'zh-CN'; }
 }
 
@@ -33,8 +33,7 @@ export function LanguageSelect() {
   const {language, setLanguage, t} = useLanguage();
   return <select className="language-select" aria-label={t('语言')} value={language}
     onChange={event => setLanguage(event.target.value)}>
-    <option lang="zh-CN" value="zh-CN">简体中文</option>
-    <option lang="en" value="en">English</option>
+    {languageOptions.map(([code, label]) => <option key={code} lang={code} value={code}>{label}</option>)}
   </select>;
 }
 

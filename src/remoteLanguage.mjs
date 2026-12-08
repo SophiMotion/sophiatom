@@ -1,3 +1,5 @@
+import {normalizeLanguage, translate} from './translations.mjs';
+
 const english = {
   "教育版小车 · 热点遥控预览": "Maker Car · Hotspot Remote Preview",
   "让探索动起来。": "Get exploring.",
@@ -72,8 +74,9 @@ const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const stockLabels = new RegExp(Object.keys(english).sort((a, b) => b.length - a.length).map(escapeRegex).join('|'), 'g');
 
 export function localizeStockRemote(document, language) {
-  return language === 'en'
-    ? document.replace('<html lang="zh-CN">', '<html lang="en">').replace(stockLabels, label => english[label])
-    : document;
+  const locale = normalizeLanguage(language);
+  if (locale === 'zh-CN') return document;
+  return document.replace('<html lang="zh-CN">', `<html lang="${locale}">`)
+    .replace(stockLabels, label => locale === 'en' ? english[label] : translate(locale, label));
 }
 

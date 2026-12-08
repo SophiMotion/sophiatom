@@ -1,4 +1,5 @@
 import {useLanguage} from './i18n.jsx';
+import {translate} from './translations.mjs';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import C6Remote from './C6Remote.jsx';
 import WorkshopStation from './WorkshopStation.jsx';
@@ -29,10 +30,10 @@ export function wheelPose(segments, elapsed) {
 }
 
 export default function Motion({plan, setPlan, hardware, setHardware, scene, remoteSource, setRemoteSource, nativeCad}) {
-  const {t} = useLanguage();
+  const {language, t} = useLanguage();
   const [example, setExample] = useState(DEFAULT_PROMPT);
   const [intentDraft, setIntentDraft] = useState(null);
-  const intent = intentDraft ?? t(example);
+  const intent = intentDraft ?? translate(language === 'zh-CN' ? language : 'en', example);
   const [candidate, setCandidate] = useState(null);
   const [error, setError] = useState('');
   const [engine, setEngine] = useState({endpoint: '', model: '', apiKey: ''});

@@ -1,3 +1,17 @@
+import japanese from './locales/ja.mjs';
+import korean from './locales/ko.mjs';
+
+export const languageOptions = [
+  ['zh-CN', '简体中文'],
+  ['en', 'English'],
+  ['ja', '日本語'],
+  ['ko', '한국어'],
+];
+
+export function normalizeLanguage(language) {
+  return languageOptions.some(([code]) => code === language) ? language : 'zh-CN';
+}
+
 const english = {
   "正在更新 CAD 模型…": "Updating the CAD model…",
   "正在加载 CAD 模型…": "Loading the CAD model…",
@@ -553,22 +567,26 @@ const english = {
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const insert = (text, values) => text.replace(/\{(\d+)\}/g, (token, index) => values[index] ?? token);
 
-const patterns = Object.entries(english)
-  .filter(([key]) => key.includes('{0}') && /\p{Script=Han}/u.test(key))
-  .map(([key, value]) => {
+const catalogs = new Map([['en', english], ['ja', japanese], ['ko', korean]]);
+const patterns = Object.keys(english)
+  .filter(key => key.includes('{0}') && /\p{Script=Han}/u.test(key))
+  .map(key => {
     const parts = key.split(/\{\d+\}/g).map(escapeRegex);
-    return [new RegExp('^' + parts.join('([\\s\\S]+?)') + '$'), value];
+    return [new RegExp('^' + parts.join('([\\s\\S]+?)') + '$'), key];
   });
 
 export function translate(language, text, ...values) {
   if (typeof text !== 'string') return text;
-  if (language !== 'en') return insert(text, values);
-  if (Object.hasOwn(english, text)) return insert(english[text], values);
+  const catalog = catalogs.get(language);
+  if (!catalog) return insert(text, values);
+  if (Object.hasOwn(catalog, text)) return insert(catalog[text], values);
   if (values.length || !/\p{Script=Han}/u.test(text)) return insert(text, values);
   // Translate known, already-formatted messages from the compiler and local station.
-  for (const [pattern, value] of patterns) {
+  for (const [pattern, key] of patterns) {
     const match = text.match(pattern);
-    if (match) return insert(value, match.slice(1).map(part => Object.hasOwn(english, part) ? english[part] : part));
+    if (match && Object.hasOwn(catalog, key)) {
+      return insert(catalog[key], match.slice(1).map(part => Object.hasOwn(catalog, part) ? catalog[part] : part));
+    }
   }
   return text;
 }

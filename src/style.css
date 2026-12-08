@@ -17,6 +17,8 @@
 .rail-heading>h2{margin-top:0}
 
 .language-select{min-height:38px;padding:6px 8px;font-size:13px;font-weight:650;flex-shrink:0}
+html:lang(ja){font-family:Arial,"Hiragino Sans","Yu Gothic",Meiryo,sans-serif}
+html:lang(ko){font-family:Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
 .top-save{flex-shrink:0}
 :lang(en) .scene-head{flex-wrap:wrap}
 :lang(en) .scene-head .view-tools{margin-left:auto}
