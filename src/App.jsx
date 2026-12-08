@@ -22,10 +22,10 @@ const currentRoute = () => {
   return routes.includes(path) ? path : 'structure';
 };
 const views = [
-  ['iso', 'Isometric', '等轴视图'],
-  ['top', 'Top', '顶视图'],
-  ['front', 'Front', '正视图'],
-  ['right', 'Right', '右视图'],
+  ['iso', '等轴'],
+  ['top', '顶视'],
+  ['front', '正视'],
+  ['right', '右视'],
 ];
 const sections = [['structure', Cube, '结构参数'], ['assembly', Stack, '装配'], ['appearance', PaintBrush, '外观'], ['motion', Code, '运动与代码'], ['export', BoxArrowDown, '项目导出']];
 const groupNames = {drive: '车轮与舵机', structure: '底盘与上装', power: '电池与供电', electronics: '电路板', accessories: '附件'};
@@ -39,7 +39,7 @@ const previousProjectFields = project => ({
 });
 
 export default function App() {
-  const {language, t} = useLanguage();
+  const {t} = useLanguage();
   const [route, setRoute] = useState(currentRoute);
   const [previousDesign, setPreviousDesign] = useState(() => previousProjectFields(draft));
   const [appearance, setAppearance] = useState(() => normalizeAppearance(draft.appearance));
@@ -169,10 +169,10 @@ export default function App() {
           {ready > 0 && renderedLength != null && <div className="scene-source" aria-live="polite">
             {t("预览底座长度 {0} mm", renderedLength)}
           </div>}</div>
-          <div className="view-tools"><div className="segmented">{views.map(([id, label, chinese]) => (
+          <div className="view-tools"><div className="segmented">{views.map(([id, label]) => (
             <button type="button" className={view === id ? 'active' : ''} key={id} aria-pressed={view === id}
-              title={language === 'zh-CN' ? chinese : undefined} onClick={() => selectView(id)}>
-              <span lang="en" translate="no">{label}</span>
+              onClick={() => selectView(id)}>
+              {t(label)}
             </button>
           ))}</div><button className={'button icon ' + (grid ? 'active' : '')} aria-label={t("显示网格")} aria-pressed={grid} onClick={() => setGrid(!grid)}><GridFour /></button></div>
         </div>

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {translate} from '../src/translations.mjs';
+import {languageOptions, translate} from '../src/translations.mjs';
 import {localizeStockRemote} from '../src/remoteLanguage.mjs';
+
+test('Simplified Chinese uses native labels for the language menu and view controls', () => {
+  assert.equal(languageOptions.find(([locale]) => locale === 'zh-CN')[1], '简体中文');
+  const views = ['等轴', '顶视', '正视', '右视'];
+  const labels = locale => views.map(key => translate(locale, key));
+  assert.deepEqual(labels('zh-CN'), views);
+  assert.deepEqual(labels('en'), ['Isometric', 'Top', 'Front', 'Right']);
+  assert.equal(translate('zh-CN', '动作编排'), '动作编排');
+  assert.equal(translate('en', '动作编排'), 'Vibe Coding');
+});
 
 test('Japanese and Korean translate the workbench and preserve interpolation values', () => {
   const source = '第 {0} 步，共 {1} 步';

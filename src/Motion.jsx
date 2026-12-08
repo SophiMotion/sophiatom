@@ -194,7 +194,7 @@ export default function Motion({plan, setPlan, hardware, setHardware, scene, rem
       <div className="wheel-readout"><span><i className="dot blue"/>{t("左轮") + " "}<b>{Math.round(active.left * 100)}%</b></span><span><i className="dot jade"/>{t("右轮") + " "}<b>{Math.round(active.right * 100)}%</b></span><span>{t("指令值")}</span></div>
     </section>
     <section className="motion-right">
-      <nav className="local-tabs motion-tabs" aria-label={t("控制工具")}>{[['actions','Vibe Coding'],['assembly',t("组装接线")],['station',t("编译烧录")],['device',t("连接实车")],['firmware',t("控制源码")],['remote',t("C6 热点遥控")]].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => changePane(id)}>{t(title)}</button>)}</nav>
+      <nav className="local-tabs motion-tabs" aria-label={t("控制工具")}>{[['actions','动作编排'],['assembly','组装接线'],['station','编译烧录'],['device','连接实车'],['firmware','控制源码'],['remote','C6 热点遥控']].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => changePane(id)}>{t(title)}</button>)}</nav>
       {pane === 'assembly' && <WorkshopGuide onBuild={revision => {
         changeHardware(revision === 'v4' ? mosaicoV4Hardware(hardware) : xiaoC6Hardware());
         changePane('station');
