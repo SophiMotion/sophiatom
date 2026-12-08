@@ -1,3 +1,5 @@
+import {cadAttachments} from './makerCad.mjs';
+
 export const makerPaintZones = [
   {id: 'lower', label: '下层底盘', fallback: '#000000', components: ['base_level_1']},
   {id: 'middle', label: '中层底盘', fallback: '#ebebe5', components: ['middle_base']},
@@ -5,7 +7,11 @@ export const makerPaintZones = [
   {id: 'wheels', label: '车轮', fallback: '#ebebe5', components: ['front_wheel', 'rear_wheel']},
 ];
 
-const zoneByComponent = new Map(makerPaintZones.flatMap(({id, components}) =>
+const paintZones = [...makerPaintZones, ...cadAttachments.map(({id, stepName}) => ({
+  id, components: [stepName.toLowerCase()],
+}))];
+
+const zoneByComponent = new Map(paintZones.flatMap(({id, components}) =>
   components.map(component => [component, id])));
 
 export function normalizePaintColor(value) {
@@ -13,11 +19,11 @@ export function normalizePaintColor(value) {
 }
 
 export function normalizeMakerColors(input) {
-  return Object.fromEntries(makerPaintZones.map(({id}) => [id, normalizePaintColor(input?.[id])]));
+  return Object.fromEntries(paintZones.map(({id}) => [id, normalizePaintColor(input?.[id])]));
 }
 
 export function createMakerPaint(parts, objects) {
-  const groups = new Map(makerPaintZones.map(({id}) => [id, {
+  const groups = new Map(paintZones.map(({id}) => [id, {
     entries: [], copies: new Map(), color: null,
   }]));
   for (const {id, path} of parts) {

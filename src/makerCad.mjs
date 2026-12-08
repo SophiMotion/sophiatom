@@ -15,8 +15,8 @@ export const cadParameters = [
 export const cadDefaults = Object.freeze(Object.fromEntries(cadParameters.map(({name, default: value}) => [name, value])));
 
 export const cadAttachments = [
-  {id: 'spoiler', stepName: 'Spoiler', description: '安装在车身后部', downloadLabel: '下载尾翼 STEP'},
-  {id: 'phoneMount', stepName: 'Phone Mount', description: '安装在顶板凸点上', downloadLabel: '下载手机支架 STEP'},
+  {id: 'spoiler', stepName: 'Spoiler', description: '安装在车身后部', downloadLabel: '下载尾翼 STEP', paintFallback: '#a6a8b0'},
+  {id: 'phoneMount', stepName: 'Phone Mount', description: '安装在顶板凸点上', downloadLabel: '下载手机支架 STEP', paintFallback: '#686f7d'},
 ];
 
 export function attachmentShift(id, values) {

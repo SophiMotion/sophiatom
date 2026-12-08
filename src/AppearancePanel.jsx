@@ -25,12 +25,14 @@ export default function AppearancePanel({scene, colors, setColor, attachments, a
           <PuzzlePiece size={22} aria-hidden="true"/>
           <div>
             <h2 id="accessory-attachments">{t('附件安装')}</h2>
-            {attachments.map(({id, part, description, downloadLabel, step, sha256}) => <div className="accessory-option" key={id}>
+            {attachments.map(({id, part, description, downloadLabel, paintFallback, step, sha256}) => <div className="accessory-option" key={id}>
               <label className="mosaico-toggle">
                 <span><b>{t(part.name)}</b><small>{t(description)}</small></span>
                 <input type="checkbox" role="switch" aria-label={t(part.name)} checked={appearance[id]}
                   onChange={event => setAttachment(id, event.target.checked)}/>
               </label>
+              <PaintControl label={t(part.name)} colors={bodyColors} value={colors[id]}
+                fallback={paintFallback} setValue={color => setColor(id, color)}/>
               <a href={modelAssetUrl(step, sha256)} download={step}>{t(downloadLabel)}</a>
             </div>)}
           </div>
