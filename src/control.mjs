@@ -204,6 +204,10 @@ export function xiaoC6Hardware() {
   return { ...defaultHardware(), leftPin: 19, rightPin: 20 };
 }
 
+export function xiaoS3Hardware(settings = defaultHardware()) {
+  return {...settings, board: 'esp32s3', leftPin: 7, rightPin: 8};
+}
+
 // 2026-12-05 schematic: J7 and J8 signals reach D8 and D9 through R12 and R13.
 // Install the left wheel on J7 and the right wheel on J8 to use this convention.
 export function mosaicoV4Hardware(settings = defaultHardware()) {

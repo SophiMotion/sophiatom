@@ -1,14 +1,13 @@
 import {useLanguage} from './i18n.jsx';
 import {translate} from './translations.mjs';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import C6Remote from './C6Remote.jsx';
 import WorkshopStation from './WorkshopStation.jsx';
 import WorkshopGuide from './WorkshopGuide.jsx';
 import MotionFrames from './MotionFrames.jsx';
 import {currentMotionStep} from './motionFrames.mjs';
 import {ArrowsClockwise, Check, Code, DownloadSimple, Pause, Play, Plugs, Sparkle, Stop, WarningCircle} from '@phosphor-icons/react';
 import {askMotionProvider} from './assistant.mjs';
-import {compileMotion, DEFAULT_PROMPT, generateFirmware, mosaicoV4Hardware, planText, SERIAL_BAUD, serialDrive, timeline, validatePlan, xiaoC6Hardware} from './control.mjs';
+import {compileMotion, DEFAULT_PROMPT, generateFirmware, mosaicoV4Hardware, planText, SERIAL_BAUD, serialDrive, timeline, validatePlan, xiaoC6Hardware, xiaoS3Hardware} from './control.mjs';
 import {saveFile} from './project.mjs';
 import {ServoSerial} from './serial.mjs';
 
@@ -29,7 +28,7 @@ export function wheelPose(segments, elapsed) {
   return {leftAngle, rightAngle};
 }
 
-export default function Motion({plan, setPlan, hardware, setHardware, scene, remoteSource, setRemoteSource, nativeCad}) {
+export default function Motion({plan, setPlan, hardware, setHardware, scene, nativeCad, flashing, onFlashBusyChange}) {
   const {language, t} = useLanguage();
   const [example, setExample] = useState(DEFAULT_PROMPT);
   const [intentDraft, setIntentDraft] = useState(null);
@@ -178,6 +177,7 @@ export default function Motion({plan, setPlan, hardware, setHardware, scene, rem
     } catch (cause) { haltDevice(); showError(cause); }
   }
   function changePane(next) {
+    if (flashing) return;
     if (pane !== next) {stop(); setArmed(false); setError('');}
     setPane(next);
   }
@@ -194,17 +194,16 @@ export default function Motion({plan, setPlan, hardware, setHardware, scene, rem
       <div className="wheel-readout"><span><i className="dot blue"/>{t("左轮") + " "}<b>{Math.round(active.left * 100)}%</b></span><span><i className="dot jade"/>{t("右轮") + " "}<b>{Math.round(active.right * 100)}%</b></span><span>{t("指令值")}</span></div>
     </section>
     <section className="motion-right">
-      <nav className="local-tabs motion-tabs" aria-label={t("控制工具")}>{[['actions','动作编排'],['assembly','组装接线'],['station','编译烧录'],['device','连接实车'],['firmware','控制源码'],['remote','C6 热点遥控']].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => changePane(id)}>{t(title)}</button>)}</nav>
+      <nav className="local-tabs motion-tabs" aria-label={t("控制工具")}>{[['actions','动作编排'],['assembly','组装接线'],['station','编译烧录'],['device','连接实车'],['firmware','控制源码']].map(([id, title]) => <button key={id} disabled={flashing} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => changePane(id)}>{t(title)}</button>)}</nav>
       {pane === 'assembly' && <WorkshopGuide onBuild={revision => {
         changeHardware(revision === 'v4' ? mosaicoV4Hardware(hardware) : xiaoC6Hardware());
         changePane('station');
       }}/>}
-      {pane === 'station' && <WorkshopStation plan={plan} source={codeDraft} hardware={hardware} onApply={apply} onControl={() => changePane('device')} disconnectSerial={() => serial.current.disconnect()}>
+      {pane === 'station' && <WorkshopStation plan={plan} source={codeDraft} hardware={hardware} onApply={apply} onControl={() => changePane('device')} disconnectSerial={() => serial.current.disconnect()} onBusyChange={onFlashBusyChange} onSelectBoard={board => changeHardware(board === 'esp32s3' ? xiaoS3Hardware(hardware) : {...hardware, board:'esp32c6', leftPin:19, rightPin:20})}>
         <Hardware hardware={hardware} setHardware={changeHardware} station/>
         <div className="editor-heading"><h3>{t("待编译动作代码")}</h3><span className="mono">drive / wait / stop</span></div>
         <textarea className="editor" aria-label={t("待编译动作代码")} spellCheck={false} rows={6} value={codeDraft} onChange={event => setCodeDraft(event.target.value)}/>
       </WorkshopStation>}
-      {pane === 'remote' && <C6Remote source={remoteSource} setSource={setRemoteSource}/>}
       {pane === 'actions' && <div className="panel-body">
         <h2>{t("描述你想要的动作")}</h2><p className="hint">{t("写下前进、转向、等待和停止，支持秒、毫秒和速度百分比。")}</p>
         <textarea className="intent" aria-label={t("动作需求")} rows={4} value={intent} maxLength={1400} onChange={event => {setIntentDraft(event.target.value); setCandidate(null);}} />
@@ -267,7 +266,7 @@ function Hardware({hardware, setHardware, station = false}) {
   const {t} = useLanguage();
   const patch = (key, value) => setHardware({...hardware, [key]: value});
   return <details className="model-settings" open={station || undefined}><summary>{t("板卡与舵机校准")}</summary>
-    <label>{t("板卡")}<select value={hardware.board} onChange={event => setHardware({...hardware, board: event.target.value, leftPin: null, rightPin: null})}><option value="esp32c6">XIAO ESP32-C6</option><option value="esp32s3" disabled={station}>ESP32-S3 · Arduino</option><option value="esp32s31">ESP32-S31</option></select></label>
+    <label>{t("板卡")}<select value={hardware.board} onChange={event => setHardware(event.target.value === 'esp32s3' ? xiaoS3Hardware(hardware) : {...hardware, board: event.target.value, leftPin: null, rightPin: null})}><option value="esp32c6">XIAO ESP32-C6</option><option value="esp32s3" disabled={station}>XIAO ESP32S3 · Arduino</option><option value="esp32s31">ESP32-S31</option></select></label>
     <div className="button-row">
       <button className="button" onClick={() => setHardware(mosaicoV4Hardware(hardware))}>{t("载入 MOSAICO V4 · 12 月 5 日版")}</button>
       <button className="button" onClick={() => setHardware(xiaoC6Hardware())}>{t("载入小车 v2 · XIAO ESP32-C6")}</button>

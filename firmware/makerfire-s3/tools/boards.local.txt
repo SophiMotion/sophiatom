@@ -1,0 +1,4 @@
+# XIAO ESP32S3 upload fix for this computer, Arduino ESP32 core 3.1.1.
+# Use the already-installed esptool 5.5.0 for uploading only.
+# Build recipes and all other boards retain the platform defaults.
+XIAO_ESP32S3.tools.esptool_py.upload.pattern="G:/ESP32/Espressif/tools/python/v6.1/venv/Scripts/esptool.exe" --chip {build.mcu} --port "{serial.port}" --baud {upload.speed} {upload.flags} --before default-reset --after hard-reset write-flash {upload.erase_cmd} -z --flash-mode keep --flash-freq keep --flash-size keep {build.bootloader_addr} "{build.path}/{build.project_name}.bootloader.bin" 0x8000 "{build.path}/{build.project_name}.partitions.bin" 0xe000 "{runtime.platform.path}/tools/partitions/boot_app0.bin" 0x10000 "{build.path}/{build.project_name}.bin" {upload.extra_flags}

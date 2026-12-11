@@ -1,7 +1,7 @@
 import {useLanguage, LanguageSelect} from './i18n.jsx';
 import {CadPanel, CadStatus, useMakerCad} from './MakerCad.jsx';
 import {cadModelName} from './makerCad.mjs';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowDown, ArrowSquareOut, BoxArrowDown, CaretDown, CaretRight, Code, Cube, DownloadSimple, Eye, EyeSlash, GridFour, MagnifyingGlass, PaintBrush, Stack, UploadSimple, X} from '@phosphor-icons/react';
 import Motion from './Motion.jsx';
 import AssemblyGuide from './AssemblyGuide.jsx';
@@ -41,6 +41,10 @@ const previousProjectFields = project => ({
 export default function App() {
   const {t} = useLanguage();
   const [route, setRoute] = useState(currentRoute);
+  const [flashing, setFlashing] = useState(false);
+  const flashLock = useRef(false);
+  const lockedHash = useRef('');
+  const onFlashBusyChange = useCallback(value => {flashLock.current = value;if(value)lockedHash.current=location.hash;setFlashing(value);}, []);
   const [previousDesign, setPreviousDesign] = useState(() => previousProjectFields(draft));
   const [appearance, setAppearance] = useState(() => normalizeAppearance(draft.appearance));
   const cad = useMakerCad(appearance.spoiler, appearance.phoneMount);
@@ -73,6 +77,7 @@ export default function App() {
       if (location.hash.split('?')[0] === '#original') history.replaceState(history.state, '', '#structure');
       const next = currentRoute();
       if (next === route) return;
+      if (flashLock.current) {history.replaceState(history.state, '', lockedHash.current || '#motion');return;}
       setRoute(next); setView('iso'); setReady(0);
     };
     window.addEventListener('hashchange', update);
@@ -156,8 +161,8 @@ export default function App() {
   const panelTabs = <nav className="local-tabs structure-tabs" aria-label={t("结构工作区")}>{[['parameters', '结构参数'], ['diy', '自由拼搭']].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => setPane(id)}>{t(title)}</button>)}</nav>;
   return <div className={'app route-' + route}>
     <header className="topbar">
-      <a href="#structure" className="brand"><img alt="" src={base + 'brand/icon.svg'}/>Sophi atom</a>
-      <nav className="navigation" aria-label={t("工作台")}>{sections.map(([id, Icon, title]) => <a href={'#' + id} key={id} aria-current={route === id ? 'page' : undefined}><Icon size={19}/>{t(title)}</a>)}</nav>
+      <a href="#structure" className="brand" aria-disabled={flashing} onClick={event => {if(flashLock.current)event.preventDefault();}}><img alt="" src={base + 'brand/icon.svg'}/>Sophi atom</a>
+      <nav className="navigation" aria-label={t("工作台")}>{sections.map(([id, Icon, title]) => <a href={'#' + id} key={id} aria-disabled={flashing} onClick={event => {if(flashLock.current)event.preventDefault();}} aria-current={route === id ? 'page' : undefined}><Icon size={19}/>{t(title)}</a>)}</nav>
       <button className="button top-save" onClick={saveProject} disabled={!activeManifest}><DownloadSimple />{t("保存项目")}</button>
       <LanguageSelect />
     </header>
@@ -193,7 +198,7 @@ export default function App() {
       setAttachment={(id, mounted) => setAppearance(current => ({...current, [id]: mounted}))}
       setColor={(id, color) => setAppearance(current => ({...current, makerColors: {...current.makerColors, [id]: color}}))}/>}
 
-    {route === 'motion' && <main><Motion plan={plan} setPlan={setPlan} hardware={hardware} setHardware={setHardware} scene={model} remoteSource={remoteSource} setRemoteSource={setRemoteSource} nativeCad/></main>}
+    {route === 'motion' && <main><Motion plan={plan} setPlan={setPlan} hardware={hardware} setHardware={setHardware} scene={model} nativeCad flashing={flashing} onFlashBusyChange={onFlashBusyChange}/></main>}
 
     {route === 'export' && <main className="export-layout"><section className="export-copy">
       <h1>{t("导出项目")}</h1><p>{t("保存结构参数、动作程序和控制代码，便于继续编辑或在另一台电脑恢复。")}</p>

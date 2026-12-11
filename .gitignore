@@ -8,3 +8,4 @@ __pycache__/
 /.cad-venv/
 /.cad-python/
 /public/model/SophiAtom.step
+.firmware-build/

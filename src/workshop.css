@@ -129,6 +129,29 @@
   max-height: 245px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   margin: 7px 0 0; padding: 8px; border-radius: 6px; background: #eef2f8; font-size: 11px;
 }
+.flash-mode-tabs {padding:0;margin:-4px 0 20px;}
+.flash-mode-tabs button {font-size:13px;padding:10px 13px;}
+.flash-board-label {display:grid;gap:7px;margin:17px 0 12px;font-size:13px;color:#425979;}
+.flash-firmware-info {padding:14px;border:1px solid var(--line);border-radius:10px;background:#f6f8ff;}
+.flash-firmware-info h3 {margin:0 0 12px;font-size:15px;}
+.flash-firmware-info dl {display:flex;gap:22px;flex-wrap:wrap;margin:0 0 9px;font-size:12px;}
+.flash-firmware-info dt {color:#63748d;margin-bottom:4px;}
+.flash-firmware-info dd {margin:0;color:#172b49;font-weight:600;}
+.flash-firmware-info .text-button {display:inline-flex;align-items:center;gap:5px;font-size:12px;}
+.flash-device {display:flex;gap:7px;align-items:center;color:#087e69;font-size:13px;}
+.flash-progress {display:flex;align-items:center;gap:12px;margin-top:15px;font-size:12px;color:#415674;}
+.flash-progress progress {width:100%;height:9px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#e7edf7;}
+.flash-progress progress::-webkit-progress-bar {background:#e7edf7;border-radius:6px;}
+.flash-progress progress::-webkit-progress-value {background:var(--blue);border-radius:6px;}
+.flash-progress progress::-moz-progress-bar {background:var(--blue);border-radius:6px;}
+.flash-success {margin-top:15px;padding:14px;border:1px solid #a6d9cb;background:#f0faf6;border-radius:10px;}
+.flash-success h3 {display:flex;align-items:center;gap:7px;color:#087e69;margin:0 0 8px;}
+.flash-success p {font-size:13px;line-height:1.65;}
+.flash-log {margin-top:15px;font-size:13px;}
+.flash-log summary {cursor:pointer;color:#415674;}
+.flash-log pre {max-height:230px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.5;background:#192638;color:#e2eaff;padding:12px;border-radius:8px;}
+.flash-boundary {border-top:1px solid var(--line);margin-top:17px;padding-top:12px;}
+.topbar a[aria-disabled="true"] {opacity:.55;cursor:wait;}
 .workshop-panel .station-result + .primary { margin-top: 10px; }
 @media (max-width: 830px) {
   .diy-library { max-height: 270px; }

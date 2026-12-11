@@ -1,9 +1,10 @@
 import {useLanguage} from './i18n.jsx';
-import {useEffect, useRef, useState} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowSquareOut, Code, DownloadSimple, Plugs, UploadSimple} from '@phosphor-icons/react';
 import {compileMotion, planText, validateHardware} from './control.mjs';
 import {base} from './project.mjs';
 import {stationLink, STATION_ORIGIN} from './stationClient.mjs';
+const BrowserFlashPanel = lazy(() => import('./BrowserFlashPanel.jsx'));
 
 async function stationRequest(action, payload) {
   const response = await fetch('/api/station/' + action, {
@@ -28,9 +29,12 @@ function validateInput(source, hardware) {
   } catch (cause) {return {plan, error: cause.message};}
 }
 
-export default function WorkshopStation({plan, source, hardware, children, onApply, onControl, disconnectSerial}) {
+export default function WorkshopStation({plan, source, hardware, children, onApply, onControl, disconnectSerial, onSelectBoard, onBusyChange}) {
   const {t} = useLanguage();
   const local = location.origin === STATION_ORIGIN;
+  const [mode, setMode] = useState(() => local ? 'local' : 'browser');
+  const [browserBusy, setBrowserBusy] = useState(false);
+  const handleBrowserBusy = useCallback(value => {setBrowserBusy(value);onBusyChange?.(value);}, [onBusyChange]);
   const [station, setStation] = useState(null);
   const [job, setJob] = useState(null);
   const [ports, setPorts] = useState([]);
@@ -56,7 +60,7 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
   }
 
   useEffect(() => {
-    if (!local) return;
+    if (!local || mode !== 'local') return;
     let active = true;
     let checking = false;
     async function refresh() {
@@ -79,7 +83,7 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
     refresh();
     const timer = setInterval(refresh, 1100);
     return () => {active = false; clearInterval(timer);};
-  }, [local]);
+  }, [local, mode]);
 
   async function compile() {
     if (busy || input.error) return;
@@ -105,6 +109,8 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
   }
 
   return <div className="panel-body workshop-panel">
+    <nav className="local-tabs flash-mode-tabs" aria-label={t('烧录方式')}><button className={mode === 'browser' ? 'active' : ''} aria-pressed={mode === 'browser'} disabled={busy || browserBusy} onClick={() => setMode('browser')}>{t('网页 USB 烧录')}</button><button className={mode === 'local' ? 'active' : ''} aria-pressed={mode === 'local'} disabled={busy || browserBusy} onClick={() => setMode('local')}>{t('本机动作编译')}</button></nav>
+    {mode === 'browser' ? <><h2>{t('网页 USB 烧录')}</h2><Suspense fallback={<p>{t('正在加载烧录界面…')}</p>}><BrowserFlashPanel board={hardware.board} onBoardChange={onSelectBoard} disconnectSerial={disconnectSerial} onBusyChange={handleBrowserBusy}/></Suspense></> : <>
     <h2>{t("编译与 USB 烧录")}</h2>
     <p className="hint">{t("网页里的 drive、wait、stop 程序和舵机设置会编译成 ESP-IDF 固件。烧录后上电保持停止，通过「连接实车」启动车内程序或发送当前动作。")}</p>
     {children}
@@ -139,6 +145,7 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
         {error && <p className="error" role="alert">{t(error)}</p>}
       </div>}
       {flashed && <button className="primary" onClick={onControl}>{t("进入实车控制")}</button>}
+    </>}
     </>}
   </div>;
 }

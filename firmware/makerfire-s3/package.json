@@ -1,0 +1,1 @@
+{"name":"makerfire-s3","private":true,"type":"module","scripts":{"embed":"node tools/embed.mjs","test":"node --test tests/*.mjs","preview":"node tools/preview.mjs"}}

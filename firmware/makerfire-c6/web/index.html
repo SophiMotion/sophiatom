@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#222222">
+  <title>MakerFire · 小车控制</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<svg class="icon-defs" aria-hidden="true"><defs>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+ <symbol id="turn" viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h10a7 7 0 0 1 0 14" transform="translate(0 -3)"/></symbol>
+ <symbol id="gear" viewBox="0 0 24 24"><path d="m9 3-1 3-3 1-2 4 2 2v3l3 2 1 3h5l1-3 3-1 2-4-2-2V8l-3-2-1-3Z"/><circle cx="11.5" cy="12" r="3.4"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+</defs></svg>
+<main class="app">
+ <header class="topbar"><h1>小车控制</h1><div id="connection" class="connection"><i></i><span>连接中</span></div><button id="settings" class="icon-button" aria-label="小车设置"><svg><use href="#gear"/></svg></button></header>
+ <section class="viewer" aria-label="小车动作模型">
+   <canvas id="car" aria-label="可拖动旋转的小车模型"></canvas>
+   <div class="motion-caption"><h2 id="motion" aria-live="polite">停止</h2><p>动作示意 · 非位置反馈</p></div>
+   <button id="reset-view" class="reset-view" title="恢复模型视角">重置视角</button>
+ </section>
+ <section class="controls" aria-label="驾驶控制">
+  <div class="speed-row"><label for="speed">速度 <output id="speed-value">45%</output></label><input id="speed" type="range" min="15" max="100" value="45" aria-label="行驶速度"></div>
+  <div class="drive-controls">
+   <div class="dpad">
+    <div class="groove one"></div><div class="groove two"></div>
+    <button class="direction forward" data-drive="forward" aria-label="前进"><svg><use href="#arrow"/></svg><span>前进</span></button>
+    <button class="direction left" data-drive="left" aria-label="左转"><svg><use href="#arrow"/></svg><span>左转</span></button>
+    <button class="direction right" data-drive="right" aria-label="右转"><svg><use href="#arrow"/></svg><span>右转</span></button>
+    <button class="direction back" data-drive="back" aria-label="后退"><svg><use href="#arrow"/></svg><span>后退</span></button>
+    <button id="stop" class="stop" aria-label="立即停止"><span class="stop-square"></span><span>停止</span></button>
+   </div>
+   <div class="rotations"><button class="rotate" data-drive="spinLeft" aria-label="原地左旋"><svg><use href="#turn"/></svg><span>左旋</span></button><button class="rotate" data-drive="spinRight" aria-label="原地右旋"><svg class="mirror"><use href="#turn"/></svg><span>右旋</span></button></div>
+  </div>
+  <div class="colors"><span>车身颜色</span><div class="swatches" role="group" aria-label="车身颜色"><button class="swatch selected" data-color="#326ed0" aria-label="蓝色" aria-pressed="true" style="--swatch:#326ed0"></button><button class="swatch" data-color="#48ad7c" aria-label="绿色" aria-pressed="false" style="--swatch:#48ad7c"></button><button class="swatch" data-color="#ddd2ae" aria-label="米白色" aria-pressed="false" style="--swatch:#ddd2ae"></button><button class="swatch" data-color="#ed8777" aria-label="珊瑚色" aria-pressed="false" style="--swatch:#ed8777"></button><label class="custom-color" title="自定义颜色"><input id="custom-color" type="color" value="#326ed0" aria-label="自定义车身颜色"><span>+</span></label></div></div>
+  <p id="hint" class="hint">按住行驶，松手即停</p>
+ </section>
+</main>
+<dialog id="settings-dialog">
+ <form id="config-form">
+  <div class="dialog-header"><h2>小车设置</h2><button type="button" id="close-settings" class="icon-button" aria-label="关闭设置"><svg><use href="#close"/></svg></button></div>
+  <p class="settings-note">先把车轮架空。调整停止脉宽，直到两轮静止；前进方向不对时切换对应轮子的反转。</p>
+  <fieldset><legend>舵机校准</legend>
+   <label>左轮停止脉宽 <div class="number-unit"><input name="leftNeutral" type="number" min="1400" max="1600" step="1" required value="1500"><span>μs</span></div></label>
+   <label>右轮停止脉宽 <div class="number-unit"><input name="rightNeutral" type="number" min="1400" max="1600" step="1" required value="1500"><span>μs</span></div></label>
+   <label>左轮方向反转 <input name="leftReverse" type="checkbox" role="switch"></label>
+   <label>右轮方向反转 <input name="rightReverse" type="checkbox" role="switch" checked></label>
+   <label>最大脉宽偏移 <div class="number-unit"><input name="maxDelta" type="number" min="80" max="400" step="1" required value="350"><span>μs</span></div></label>
+   <label>低速起转补偿 <div class="number-unit"><input name="deadband" type="number" min="0" max="80" step="1" required value="40"><span>μs</span></div></label>
+  </fieldset>
+  <p class="pin-note">XIAO ESP32-C6 · J7 左轮 D8 / GPIO19<br>J8 右轮 D9 / GPIO20 · 50Hz</p>
+  <p id="config-message" role="status"></p>
+  <button type="submit" class="save-button">保存并应用</button>
+  <p class="settings-note">保存后立即应用，断电保留。每次可微调 1–2μs。键盘：方向键行驶，A / D 原地旋转，空格停止。</p>
+ </form>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body></html>
