@@ -1,12 +1,13 @@
 import {BooleanOp} from 'occt-wasm';
-import {attachmentShift, cadAttachments, cadDefaults, cadModelName, validateCadValues} from './makerCad.mjs';
+import {attachmentShift, cadAttachments, cadDefaults, cadDimensionSeams, cadModelName, cadRearWall, cadStud, cadStudCenters, cadStudProbes, cadWheelDesign, hasCadWheelChange, validateCadValues} from './makerCad.mjs';
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const zero = {x: 0, y: 0, z: 0};
 const limit = 350;
 const tolerance = 1e-6;
-const deckSurface = 37;
+const deckSurface = cadStud.deckY;
+const {chassisWidth, axleWidth, chassisLength, baseHeight, rearMountStart, rearMountWidth, rearTrimWidth} = cadDimensionSeams;
 const chassis = new Set(['Base_level_1', 'middle_base', 'top_plate']);
 const frontParts = new Set(['front_wheel_bearing_1', 'front_wheel_bearing_2', 'front_wheel']);
 const rearParts = new Set(['Mini_servo', 'servo_ear', 'rear_wheel']);
@@ -49,13 +50,14 @@ function fuse(kernel, base, tools) {
   return kernel.unifySameDomain(kernel.booleanOp(BooleanOp.Fuse, [base], tools, {fuzzyValue: tolerance}).result);
 }
 
-function stretch(kernel, shape, axis, at, delta, keepHigh = false) {
-  if (Math.abs(delta) < tolerance) return shape;
+function stretch(kernel, shape, axis, at, delta, keepHigh = false, editBranches) {
+  if (Math.abs(delta) < tolerance && !editBranches) return shape;
   const direction = axes[axis];
   const low = at + (keepHigh ? Math.min(delta, 0) : 0);
   const high = at - (keepHigh ? 0 : Math.min(delta, 0));
-  const left = kernel.intersect(shape, region(kernel, axis, -limit, low));
-  const right = kernel.intersect(shape, region(kernel, axis, high, limit));
+  let left = kernel.intersect(shape, region(kernel, axis, -limit, low));
+  let right = kernel.intersect(shape, region(kernel, axis, high, limit));
+  if (editBranches) [left, right] = editBranches(left, right);
   const offset = direction.map(n => n * (keepHigh ? -delta : delta));
   const fixed = keepHigh ? right : left;
   const tools = [kernel.translate(keepHigh ? left : right, ...offset)];
@@ -67,7 +69,7 @@ function stretch(kernel, shape, axis, at, delta, keepHigh = false) {
     if (axis === 0) plane = kernel.rotate(plane, {point: zero, direction: {x: 0, y: 1, z: 0}}, Math.PI / 2);
     if (axis === 1) plane = kernel.rotate(plane, {point: zero, direction: {x: 1, y: 0, z: 0}}, Math.PI / 2);
     plane = kernel.translate(plane, ...direction.map(n => n * at));
-    const profile = kernel.intersect(shape, plane);
+    const profile = kernel.intersect(editBranches ? fixed : shape, plane);
     for (const face of kernel.getSubShapes(profile, 'face')) {
       tools.push(kernel.extrude(face, ...offset));
     }
@@ -75,29 +77,34 @@ function stretch(kernel, shape, axis, at, delta, keepHigh = false) {
   return fuse(kernel, fixed, tools);
 }
 
+function resizeWidth(kernel, shape, cut, dx) {
+  return stretch(kernel, stretch(kernel, shape, 0, cut, dx), 0, -cut, dx, true);
+}
+
+function raiseRearWall(kernel, rear, values, dz) {
+  if (dz <= 0) return rear;
+  const side = values.width_base_1 / 2 - cadRearWall.width;
+  const end = -cadRearWall.stockEnd + cadRearWall.width;
+  const strips = [region(kernel, 0, -limit, -side), region(kernel, 0, side, limit),
+    kernel.intersect(region(kernel, 1, -limit, end), region(kernel, 0, -side, side))];
+  const z = cadDefaults.height_base_1 - cadRearWall.sectionOverlap;
+  const plane = kernel.translate(kernel.makeRectangle(2 * limit, 2 * limit), -limit, -limit, z);
+  const section = kernel.intersect(rear, plane);
+  const extensions = strips.flatMap(strip => kernel.getSubShapes(kernel.intersect(section, strip), 'face')
+    .map(face => kernel.extrude(face, 0, 0, dz + cadRearWall.sectionOverlap)));
+  return extensions.length ? fuse(kernel, rear, extensions) : rear;
+}
+
 function cylinder(kernel, radius, height, z, x = 0, y = 0) {
   return kernel.translate(kernel.makeCylinder(radius, height), x, y, z);
 }
 
-function upperPlate(kernel, plate, values, lengthDelta) {
-  const center = -21.512655575311 - lengthDelta / 2;
-  const rows = values.circle_row;
-  const columns = values.corcle_collumn;
-  const offsets = Array.from({length: 2 * columns}, (_, i) =>
-    i <= columns ? -(3.75 + 8 * i) : 3.75 + 8 * (i - columns - 1));
+function upperPlate(kernel, plate, values) {
   const studs = [];
-  for (let row = -rows; row <= rows; row++) {
-    const x = row * 8;
-    for (const offset of offsets) {
-      const y = center + offset;
-      const probes = [{x, y, z: deckSurface - .05}];
-      for (let i = 0; i < 8; i++) {
-        const angle = i * Math.PI / 4;
-        probes.push({x: x + 2.55 * Math.cos(angle), y: y + 2.55 * Math.sin(angle), z: deckSurface - .05});
-      }
-      if (probes.every(point => kernel.containsPoint(plate, point, tolerance))) {
-        studs.push(cylinder(kernel, 2.4, 1.83, deckSurface - .03, x, y));
-      }
+  for (const [x, z] of cadStudCenters(values)) {
+    if (cadStudProbes.every(([dx, dz]) =>
+      kernel.containsPoint(plate, {x: x + dx, y: -(z + dz), z: deckSurface - .05}, tolerance))) {
+      studs.push(cylinder(kernel, cadStud.radius, cadStud.height + .03, deckSurface - .03, x, -z));
     }
   }
   if (!studs.length) throw new Error('CAD_STUD_SPACE');
@@ -107,26 +114,30 @@ function upperPlate(kernel, plate, values, lengthDelta) {
 function chassisPart(kernel, part, values, dx, dl, dz) {
   const {kind, matrix, name} = part;
   let shape = kernel.located(part.shape, matrix);
+  if (kind === 'Base_level_1') {
+    // Keep the rear screw seats and servo pockets in the same rigid mounting region.
+    const rearCut = dx < 0 ? rearTrimWidth : rearMountWidth;
+    shape = stretch(kernel, shape, 1, -rearMountStart, dl, true, (rear, front) => {
+      const trim = dz < 0 ? kernel.intersect(rear, region(kernel, 2, -limit, values.height_base_1)) : rear;
+      return [raiseRearWall(kernel, resizeWidth(kernel, trim, rearCut, dx), values, dz),
+        stretch(kernel, resizeWidth(kernel, front, chassisWidth, dx), 2, baseHeight, dz)];
+    });
+    return solid(kernel, shape, name);
+  }
   const newPattern = kind === 'top_plate' && (dx || dl ||
     values.circle_row !== cadDefaults.circle_row || values.corcle_collumn !== cadDefaults.corcle_collumn);
   if (newPattern) shape = kernel.intersect(shape, region(kernel, 2, -limit, deckSurface));
   if (dx || dl) {
-    shape = stretch(kernel, shape, 0, 25.15, dx);
-    shape = stretch(kernel, shape, 0, -25.15, dx, true);
-    shape = stretch(kernel, shape, 1, -27, dl, true);
+    shape = resizeWidth(kernel, shape, chassisWidth, dx);
+    shape = stretch(kernel, shape, 1, -chassisLength, dl, true);
   }
-  if (kind === 'Base_level_1' && dz) shape = stretch(kernel, shape, 2, 12.25, dz);
-  if (newPattern) shape = upperPlate(kernel, solid(kernel, shape, name), values, dl);
-  if (kind !== 'Base_level_1' && dz) shape = kernel.translate(shape, 0, 0, dz);
+  if (newPattern) shape = upperPlate(kernel, solid(kernel, shape, name), values);
+  if (dz) shape = kernel.translate(shape, 0, 0, dz);
   return solid(kernel, shape, name);
 }
 
 function wheelPart(kernel, input, front, values) {
-  const outside = values.outer_diameter / 2;
-  const inside = values.inner_diameter / 2;
-  const height = values.thickness_wheel;
-  const count = values.wheel_patttern_circle;
-  const shoulder = 1.5;
+  const {radius: outside, inside, thickness: height, count, spacing, holes, holeRadius, shoulder, treadBand} = cadWheelDesign(values);
   const rimStart = height - 4;
   const blank = kernel.makeCylinder(outside, height);
   const edges = kernel.getSubShapes(blank, 'edge').filter(edge => kernel.curveType(edge) === 'circle');
@@ -135,19 +146,20 @@ function wheelPart(kernel, input, front, values) {
   tire = kernel.cutAll(tire, [bowl, cylinder(kernel, inside, 4.1, rimStart)]);
   const socket = kernel.intersect(input, cylinder(kernel, 6.2, 6, 0));
   const mount = front ? socket : fuse(kernel, socket, [kernel.intersect(input, region(kernel, 2, -4, 0))]);
-  tire = fuse(kernel, kernel.cut(tire, cylinder(kernel, 6.18, 6.01, -.01)), [mount]);
-  const tools = [];
-  const spacing = 2 * Math.PI / count;
-  const holeRadius = inside - 2.375;
+  const hubPieces = [mount];
+  if (front) {
+    // Join the stock hub to the web below the wheel bowl while leaving the axle cavity open.
+    hubPieces.push(kernel.cut(cylinder(kernel, 6.3, .9, .55), cylinder(kernel, 4.3, .92, .54)));
+  }
+  tire = fuse(kernel, kernel.cut(tire, cylinder(kernel, 6.18, 6.01, -.01)), hubPieces);
+  const tools = holes.map(([x, y]) => cylinder(kernel, holeRadius, height, front ? -.02 : 2, x, y));
   const grooveRadius = outside + 2 - Math.min(1, outside * .06);
   const grooveSpacing = Math.min(spacing * .21, 1.59 / outside);
   const phase = front ? Math.PI : Math.PI / 2;
   for (let i = 0; i < count; i++) {
-    const hole = (i + .5) * spacing;
-    tools.push(cylinder(kernel, 1.975, height, front ? -.02 : 2, holeRadius * Math.cos(hole), holeRadius * Math.sin(hole)));
     for (const offset of [-grooveSpacing, grooveSpacing]) {
       const angle = i * spacing + phase + offset;
-      tools.push(cylinder(kernel, 2, height - 2 * shoulder, shoulder,
+      tools.push(cylinder(kernel, 2, height - 2 * treadBand, treadBand,
         grooveRadius * Math.cos(angle), grooveRadius * Math.sin(angle)));
     }
   }
@@ -160,8 +172,7 @@ export function buildBrowserAssembly(kernel, stockParts, input) {
   const dx = (values.width_base_1 - 60) / 2;
   const dl = values.length_base_1 - 94;
   const dz = values.height_base_1 - 14;
-  const changeWheels = ['outer_diameter', 'inner_diameter', 'thickness_wheel', 'wheel_patttern_circle']
-    .some(key => values[key] !== cadDefaults[key]);
+  const changeWheels = hasCadWheelChange(cadDefaults, values);
   const changeStuds = ['circle_row', 'corcle_collumn'].some(key => values[key] !== cadDefaults[key]);
   const wheels = new Map();
   return stockParts.map(part => {
@@ -173,7 +184,7 @@ export function buildBrowserAssembly(kernel, stockParts, input) {
       matrix = identity;
       rebuilt = true;
     } else if (kind === 'Front_axis' && dx) {
-      shape = solid(kernel, stretch(kernel, stretch(kernel, shape, 0, 12, dx), 0, -12, dx, true), part.name);
+      shape = solid(kernel, stretch(kernel, stretch(kernel, shape, 0, axleWidth, dx), 0, -axleWidth, dx, true), part.name);
       rebuilt = true;
     } else if (kind === 'MOSAICO' && dz) {
       shift[2] = dz;

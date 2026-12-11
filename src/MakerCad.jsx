@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowsClockwise, DownloadSimple} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
 import {modelAssetUrl, saveFile} from './project.mjs';
-import {cadAttachments, cadDefaults, cadModelName, cadParameters, cadStepFilename, restoreCadValues, validateCadValues, withAttachments} from './makerCad.mjs';
+import {cadAttachments, cadDefaults, cadModelName, cadParameters, cadStepFilename, hasCadPreviewChange, resizeCadStudCount, restoreCadValues, validateCadValues, withAttachments} from './makerCad.mjs';
 import {browserCadRequest} from './browserCad.mjs';
 
 const storageKey = 'servo-car-studio-makerfair-v1';
@@ -26,7 +26,6 @@ const errors = {
   "CAD_EXPORT_FAILED": "本地 CAD 导出失败。",
   "CAD_PARAMETERS": "请为每个参数输入有效数值。",
   "CAD_WHEEL_WALL": "车轮外径至少应比内径大 4 mm。",
-  "CAD_WHEEL_PATTERN": "车轮圆周阵列的间距过小。请减少阵列数量或增大内径。",
   "CAD_STUD_SPACE": "顶板尺寸不足以容纳当前 8 mm 凸点阵列。",
   "CAD_SHAPE_INVALID": "这些值使其中一个部件无法生成完整实体。",
   "CAD_PARAMETER_LIMIT": "CAD 参数输入过长。",
@@ -107,11 +106,14 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
     return attachments.filter(({id}) => selected[id]);
   }, [attachments, spoilerMounted, phoneMountMounted]);
   const previewModel = useMemo(() => withAttachments(model, mounted), [model, mounted]);
+  const mountedForDownload = useRef(mounted);
+  useEffect(() => { mountedForDownload.current = mounted; }, [mounted]);
   const activeValues = model?.values ?? cadDefaults;
   const dirty = !sameValues(inputs, activeValues);
   const currentFailure = failure?.inputs === inputs ? failure : null;
   const waitingForEngine = currentFailure?.code === "CAD_BUSY";
   const pendingPreview = Boolean(stock && values && online && dirty && (!currentFailure || waitingForEngine));
+  const previewValues = pendingPreview && hasCadPreviewChange(activeValues, values) ? values : null;
 
   function replaceInputs(next) {
     latestInputs.current = next;
@@ -123,7 +125,8 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
     }
   }
   function edit(name, value) {
-    replaceInputs({...latestInputs.current, [name]: value === '' ? '' : Number(value)});
+    const next = {...latestInputs.current, [name]: value === '' ? '' : Number(value)};
+    replaceInputs(resizeCadStudCount(next, name));
   }
   function restore() {
     replaceInputs(cadDefaults);
@@ -136,6 +139,7 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
 
   const build = useCallback(async (download = false) => {
     if (!stock || !values || running.current) return;
+    const mounted = download ? mountedForDownload.current : [];
     running.current = true;
     setFailure(null);
     setOperation(download ? 'download' : 'preview');
@@ -177,16 +181,16 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
       running.current = false;
       setOperation(null);
     }
-  }, [stock, model, values, localCad, mounted]);
+  }, [stock, model, values, localCad]);
 
   useEffect(() => {
     if (!pendingPreview || operation) return;
-    const timer = setTimeout(() => {void build();}, waitingForEngine ? 2000 : 600);
+    const timer = setTimeout(() => {void build();}, waitingForEngine ? 2000 : 180);
     return () => clearTimeout(timer);
   }, [pendingPreview, operation, waitingForEngine, build]);
 
   return {
-    model: previewModel, attachments, inputs, dirty, online, localCad,
+    model: previewModel, baseModel: model, attachments, inputs, dirty, online, localCad, previewValues,
     previewProgress: pendingPreview ? (operation ? "正在更新 CAD 模型…" : "等待更新 CAD 模型…") : null,
     projectValues: values ?? activeValues,
     error: loadError ?? validation.error ?? currentFailure,
@@ -212,11 +216,11 @@ export function CadPanel({cad}) {
           <label htmlFor={'cad-' + name}>{title}<small>{name}</small></label>
           <div className="cad-field">
             <input type="number" aria-label={t('{0}数值', title)} step={unit ? 'any' : 1} required
-              min={min} max={max} value={value} onChange={edit} disabled={cad.downloading}/>
+              min={min} max={max} value={value} onChange={edit}/>
             {unit && <span>{unit}</span>}
           </div>
           <input className="cad-slider" id={'cad-' + name} type="range" min={min} max={max}
-            step={unit ? .1 : 1} value={sliderValue} onChange={edit} disabled={cad.downloading}
+            step={unit ? .1 : 1} value={sliderValue} onChange={edit}
             aria-valuetext={unit ? sliderValue + ' ' + unit : undefined}/>
           <div className="cad-slider-limits" aria-hidden="true"><span>{min}</span><span>{max}</span></div>
         </div>;

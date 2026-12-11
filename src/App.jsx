@@ -30,6 +30,7 @@ const views = [
 const sections = [['structure', Cube, '结构参数'], ['assembly', Stack, '装配'], ['appearance', PaintBrush, '外观'], ['motion', Code, '运动与代码'], ['export', BoxArrowDown, '项目导出']];
 const groupNames = {drive: '车轮与舵机', structure: '底盘与上装', power: '电池与供电', electronics: '电路板', accessories: '附件'};
 const previousProjectSources = new Set([
+  '43a206b9bf47b48b9a1699db6a4905c0ebae6319b648b9ba3a1bc6f46325745d',
   '972b9601a21f6e192449f10eb3a4c5f9daa7b0a8ecefe9af54ed6c0bc564fa0c',
   '3bfb63be04e80d6e18239c2e7a08f9fcc1a7b4863ec2e9efb2a50646b497f14c',
 ]);
@@ -65,6 +66,7 @@ export default function App() {
   const viewer = useRef(null);
   const importer = useRef(null);
   const building = route === 'structure' && pane === 'diy';
+  const cadPreview = route !== 'export' && !building ? cad.previewValues : null;
   const activeManifest = cad.model;
   const diy = useDiy(draft.makerPieces, building, false, viewer,
     cadRoof?.manifest === cad.model ? cadRoof?.grid ?? null : null);
@@ -117,7 +119,7 @@ export default function App() {
   }
   function saveProject() { saveFile('ServoCar-project.json', JSON.stringify(project(), null, 2), 'application/json'); }
   async function exportBundle() {
-    if (packing || !activeManifest) return;
+    if (packing || !activeManifest || cad.dirty) return;
     setPacking(true);
     try {
       const {default: JSZip} = await import('jszip');
@@ -145,7 +147,8 @@ export default function App() {
     const paintPreview = route === 'appearance';
     const selectable = !assemblyFrame && !paintPreview;
     const showAll = building || motion || !selectable || route === 'export';
-    return <Vehicle ref={viewer} manifest={activeManifest} cadProgress={cad.previewProgress}
+    return <Vehicle ref={viewer} manifest={activeManifest} baseManifest={cad.baseModel} availableAttachments={cad.attachments} cadPreview={cadPreview}
+      cadProgress={cadPreview ? '快速预览 · 正在重建精确 CAD…' : cad.previewProgress}
       viewPreset={view}
       values={activeManifest.values} appearance={appearance} studGrid={diy.grid} pieces={diy.pieces}
       diy={building ? diy.scene : null} selected={selectable && !building ? selected : null}
@@ -156,7 +159,14 @@ export default function App() {
   }
   const sourceName = activeManifest?.source?.name ?? cadModelName;
   const activePart = activeManifest?.parts.find(item => item.id === selected);
-  useEffect(() => {setHidden([]); setSelected(null); setReady(0);}, [activeManifest]);
+  useEffect(() => {
+    const ids = new Set(activeManifest?.parts.map(({id}) => id));
+    setHidden(current => current.filter(id => ids.has(id)));
+    setSelected(current => ids.has(current) ? current : null);
+  }, [activeManifest]);
+  useEffect(() => {
+    setReady(0);
+  }, [cad.baseModel]);
   const selectView = (id) => {setView(id); viewer.current?.view(id);};
   const panelTabs = <nav className="local-tabs structure-tabs" aria-label={t("结构工作区")}>{[['parameters', '结构参数'], ['diy', '自由拼搭']].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => setPane(id)}>{t(title)}</button>)}</nav>;
   return <div className={'app route-' + route}>
@@ -172,7 +182,7 @@ export default function App() {
       <section className="scene-panel" aria-label={building ? t("自由拼搭三维区域") : t("装配预览")} {...(building ? diy.dropHandlers : {})}>
         <div className="scene-head"><div><h1>{building ? t("自由拼搭") : sourceName}</h1>
           {ready > 0 && renderedLength != null && <div className="scene-source" aria-live="polite">
-            {t("预览底座长度 {0} mm", renderedLength)}
+            {t("预览底座长度 {0} mm", cadPreview?.length_base_1 ?? renderedLength)}
           </div>}</div>
           <div className="view-tools"><div className="segmented">{views.map(([id, label]) => (
             <button type="button" className={view === id ? 'active' : ''} key={id} aria-pressed={view === id}
@@ -204,9 +214,9 @@ export default function App() {
       <h1>{t("导出项目")}</h1><p>{t("保存结构参数、动作程序和控制代码，便于继续编辑或在另一台电脑恢复。")}</p>
       <div className="export-options">
         <ExportOption icon={Cube} title={t("STEP 实体装配")} detail={t("根据当前参数生成 STEP 实体装配。")} action={t(cad.busy ? "正在生成 CAD…" : "下载 STEP")} disabled={!cad.canDownload} run={cad.download}/>
-        <ExportOption icon={BoxArrowDown} title={t("完整项目包")} detail={t("参数 JSON、三维装配、动作代码、Arduino 源码和 ESP-IDF 热点控制工程")} action={packing ? t("正在打包…") : t("下载 ZIP")} disabled={!ready || packing} run={exportBundle}/>
-        <ExportOption icon={Cube} title={t("当前三维装配")} detail={t("GLB 格式，保留当前装配参数，用于三维查看与交换")} action={t("下载 GLB")} disabled={!ready} run={async () => {try {saveFile('ServoCar-preview.glb', await viewer.current.exportMesh(), 'model/gltf-binary');} catch (cause) {setNotice(cause.message);}}}/>
-        <ExportOption icon={Cube} title={t("Fusion 装配网格")} detail={t("STL 格式，在 Fusion 中使用「插入网格」并选择毫米")} action={t("下载 STL")} disabled={!ready} run={async () => {try {saveFile('ServoCar-Fusion-mm.stl', await viewer.current.exportStl());} catch (cause) {setNotice(cause.message);}}}/>
+        <ExportOption icon={BoxArrowDown} title={t("完整项目包")} detail={t("参数 JSON、三维装配、动作代码、Arduino 源码和 ESP-IDF 热点控制工程")} action={packing ? t("正在打包…") : t("下载 ZIP")} disabled={!ready || cad.dirty || packing} run={exportBundle}/>
+        <ExportOption icon={Cube} title={t("当前三维装配")} detail={t("GLB 格式，保留当前装配参数，用于三维查看与交换")} action={t("下载 GLB")} disabled={!ready || cad.dirty} run={async () => {try {saveFile('ServoCar-preview.glb', await viewer.current.exportMesh(), 'model/gltf-binary');} catch (cause) {setNotice(cause.message);}}}/>
+        <ExportOption icon={Cube} title={t("Fusion 装配网格")} detail={t("STL 格式，在 Fusion 中使用「插入网格」并选择毫米")} action={t("下载 STL")} disabled={!ready || cad.dirty} run={async () => {try {saveFile('ServoCar-Fusion-mm.stl', await viewer.current.exportStl());} catch (cause) {setNotice(cause.message);}}}/>
         <ExportOption icon={DownloadSimple} title={t("项目参数")} detail={t("JSON 格式，包含装配配置、动作和板卡设置")} action={t("保存 JSON")} disabled={!activeManifest} run={saveProject}/>
         <ExportOption icon={UploadSimple} title={t("载入已有项目")} detail={t("使用此工作台导出的同一车型参数文件")} action={t("导入 JSON")} disabled={!activeManifest} run={() => importer.current.click()}/>
       </div>

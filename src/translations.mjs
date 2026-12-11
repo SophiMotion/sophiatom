@@ -13,8 +13,11 @@ export function normalizeLanguage(language) {
 }
 
 const english = {
+  "快速预览 · 正在重建精确 CAD…": "Quick preview · Rebuilding precise CAD…",
   "正在更新 CAD 模型…": "Updating the CAD model…",
   "正在加载 CAD 模型…": "Loading the CAD model…",
+  "正在加载附件…": "Loading accessories…",
+  "附件网格加载失败。": "The accessory mesh could not be loaded.",
   "等待更新 CAD 模型…": "Waiting to update the CAD model…",
   "{0}必须在 {1} 到 {2}{3} 之间。": "{0} must be between {1} and {2}{3}.",
   "CAD 参数": "CAD parameters",

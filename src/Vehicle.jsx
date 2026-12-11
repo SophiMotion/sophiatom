@@ -1,17 +1,20 @@
 import {useLanguage} from './i18n.jsx';
-import {forwardRef, useEffect, useImperativeHandle, useRef, useState} from 'react';
+import {forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {adjustmentDelta, modelAssetUrl} from './project.mjs';
 import {createBodyCustomizer} from './customizeBody.mjs';
 import {createMakerPaint} from './makerAppearance.mjs';
 import {cellToWorld, reservedRoofCell, STUD_GRID, topLevel, worldToCell} from './diy.mjs';
 import {createDiyMesh} from './diyMeshes.mjs';
-import {readCadRoofGrid} from './cadRoofGrid.mjs';
+import {readCadRoofGrid, withCadRoofKeepouts} from './cadRoofGrid.mjs';
 import {createMosaico, MOSAICO_SLOT} from './mosaico.mjs';
+import {cadPreviewTransform} from './makerCad.mjs';
+import {createCadRoofPreview} from './cadRoofPreview.mjs';
+import {createCadMountPreview} from './cadMountPreview.mjs';
+import {createCadWheelPreview} from './cadWheelPreview.mjs';
 
 const meshLoading = '正在读取装配网格…';
 const mmVector = (arr) => new THREE.Vector3(...arr).multiplyScalar(.001);
@@ -53,6 +56,12 @@ function applyAssembly(state, props, includePresentation = true) {
   } else {
     state.makerPaint.apply(props.appearance.makerColors);
   }
+  const roofValues = includePresentation && props.cadPreview;
+  state.mountPreview?.apply(roofValues || null);
+  state.wheelPreview?.apply(roofValues || null);
+  const replaceStuds = roofValues && ['width_base_1', 'length_base_1', 'circle_row', 'corcle_collumn']
+    .some(name => roofValues[name] !== manifest.values[name]);
+  state.roofPreview?.apply(replaceStuds ? roofValues : null, props.previewTransforms?.get(state.lidId));
   updateBuild(state, props, includePresentation);
   const displaced = new Map();
   for (const adjustment of manifest.adjustments ?? []) {
@@ -67,8 +76,17 @@ function applyAssembly(state, props, includePresentation = true) {
   for (const [id, part] of parts) {
     part.object.position.copy(part.position);
     part.object.quaternion.copy(part.rotation);
+    part.object.scale.copy(part.scale);
+    const preview = includePresentation && props.previewTransforms?.get(id);
+    if (preview) {
+      const scale = new THREE.Vector3(...preview.scale);
+      part.object.position.multiply(scale).add(mmVector(preview.offset));
+      part.object.scale.multiply(scale);
+    }
     const placement = assemblyFrame?.get(id);
-    part.object.visible = assemblyFrame ? !!placement : !includePresentation || !hidden.includes(id);
+    const mounted = !part.accessory || !!manifest.cadShifts?.[id];
+    part.object.visible = mounted && (assemblyFrame ? !!placement : !includePresentation || !hidden.includes(id));
+    if (part.accessory && mounted) part.object.position.add(mmVector(manifest.cadShifts[id]));
     if (placement) {
       part.object.position.x += placement[0];
       part.object.position.y += placement[1];
@@ -198,13 +216,27 @@ export default forwardRef(function Vehicle(props, ref) {
   const {t} = useLanguage();
   const host = useRef(null);
   const current = useRef(null);
-  const latest = useRef(props);
-  latest.current = props;
+  const lastCamera = useRef(null);
+  const {manifest, cadPreview} = props;
+  const baseManifest = props.baseManifest ?? manifest;
+  const previewTransforms = useMemo(() => {
+    if (!cadPreview) return null;
+    const attachments = new Map(manifest.attachments?.map(({id, part}) => [part.id, id]));
+    return new Map(manifest.parts.map(part => [
+      part.id, cadPreviewTransform(part, manifest.values, cadPreview, attachments.get(part.id)),
+    ]));
+  }, [manifest, cadPreview]);
+  const latest = useRef({...props, previewTransforms});
   const [status, setStatus] = useState(meshLoading);
+  const [accessoryStatus, setAccessoryStatus] = useState('');
   useImperativeHandle(ref, () => ({
     view: (name) => current.current?.setView(name),
     pickDiy: (x, y) => current.current?.pickDiy(x, y) ?? null,
-    exportMesh: () => new GLTFExporter().parseAsync(copyAssembly(current.current, latest.current), {binary: true, onlyVisible: true, trs: true}),
+    exportMesh: async () => {
+      const copy = copyAssembly(current.current, latest.current);
+      const {GLTFExporter} = await import('three/addons/exporters/GLTFExporter.js');
+      return new GLTFExporter().parseAsync(copy, {binary: true, onlyVisible: true, trs: true});
+    },
     exportStl: async () => {
       const {STLExporter} = await import('three/addons/exporters/STLExporter.js');
       const copy = copyAssembly(current.current, latest.current);
@@ -218,9 +250,10 @@ export default forwardRef(function Vehicle(props, ref) {
   }), []);
 
   useEffect(() => {
+    const manifest = baseManifest;
     const container = host.current;
-    const {manifest} = props;
     setStatus(meshLoading);
+    setAccessoryStatus('');
     let renderer;
     try { renderer = new THREE.WebGLRenderer({antialias: true}); }
     catch { setStatus('当前浏览器无法启用 WebGL。'); return; }
@@ -252,13 +285,21 @@ export default forwardRef(function Vehicle(props, ref) {
     scene.add(grid, outline);
     let cancelled = false;
     let half = .14;
-    let dirty = true;
+    const dimensions = [manifest.values?.width_base_1, manifest.values?.length_base_1,
+      manifest.values?.height_base_1].join(',');
+    let previewZoom = 1;
+    let renderFrame = null;
     let displayedProps = null;
     let fitKey = '';
     let lengthMeasured = false;
+    let shownCount = null;
+    function requestRender() {
+      if (cancelled || renderFrame !== null) return;
+      renderFrame = requestAnimationFrame(render);
+    }
     function fitProjection(width, height) {
       const aspect = width / height;
-      const span = half / Math.min(aspect, 1);
+      const span = half * previewZoom / Math.min(aspect, 1);
       camera.left = -span * width / height;
       camera.right = -camera.left;
       camera.top = span;
@@ -270,9 +311,9 @@ export default forwardRef(function Vehicle(props, ref) {
       const height = Math.max(container.clientHeight, 1);
       fitProjection(width, height);
       renderer.setSize(width, height);
-      dirty = true;
+      requestRender();
     }
-    const state = {renderer, outline, parts: new Map(), wheels: new Map(), setView(name) {
+    const state = {renderer, outline, requestRender, parts: new Map(), wheels: new Map(), setView(name) {
       if (!state.car) return;
       const presets = manifest.nativeCad ? nativeDirections : directions;
       const dir = presets[name] ?? presets.iso;
@@ -282,33 +323,61 @@ export default forwardRef(function Vehicle(props, ref) {
       controls.target.copy(target);
       controls.update();
       fitProjection(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
-      dirty = true;
+      requestRender();
     }};
     current.current = state;
-    controls.addEventListener('change', () => { dirty = true; });
+    controls.addEventListener('change', requestRender);
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     resize();
     const loader = new GLTFLoader();
+    const failedAccessories = new Set();
+    let lastComposition = null;
+    function syncComposition() {
+      if (!state.kit) return;
+      const {manifest: composed, onCadRoof} = latest.current;
+      const missing = composed.attachments?.filter(({part}) => !state.parts.has(part.id)) ?? [];
+      const failed = missing.some(({part}) => failedAccessories.has(part.id));
+      setAccessoryStatus(failed ? '附件网格加载失败。' : missing.length ? '正在加载附件…' : '');
+      state.readyCount = missing.length ? 0 : composed.parts.length;
+      if (lastComposition !== composed) {
+        lastComposition = composed;
+        if (state.roofGrid) onCadRoof?.(composed, withCadRoofKeepouts(state.roofGrid, composed.parts));
+      }
+      displayedProps = null;
+      requestRender();
+    }
+    state.syncComposition = syncComposition;
+
+    async function loadAccessory({glb, sha256, part}) {
+      try {
+        const asset = await loader.loadAsync(modelAssetUrl(glb, sha256));
+        if (cancelled) { disposeModel(asset.scene); return; }
+        const object = partObject(asset.scene, part.id);
+        if (!object) {
+          disposeModel(asset.scene);
+          throw new Error('Missing accessory mesh');
+        }
+        object.visible = false;
+        object.userData.partId = part.id;
+        state.car.add(object);
+        state.parts.set(part.id, {
+          accessory: true, object, position: object.position.clone(), rotation: object.quaternion.clone(),
+          scale: object.scale.clone(), center: new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()),
+        });
+        state.makerPaint.register(part);
+      } catch {
+        if (cancelled) return;
+        failedAccessories.add(part.id);
+      }
+      syncComposition();
+    }
+
     async function loadCar() {
       const asset = await loader.loadAsync(manifest.glbUrl ?? modelAssetUrl(manifest.glb, manifest.source?.sha256));
       const car = asset.scene;
-      try {
-        if (!cancelled && manifest.attachments?.length) {
-          const loaded = await Promise.allSettled(manifest.attachments.map(({glb, sha256}) =>
-            loader.loadAsync(modelAssetUrl(glb, sha256))));
-          for (const result of loaded) {
-            if (result.status === 'fulfilled') car.add(...result.value.scene.children.slice());
-          }
-          const failure = loaded.find(result => result.status === 'rejected');
-          if (failure) throw failure.reason;
-        }
-      } catch (error) {
-        disposeModel(car);
-        throw error;
-      }
       if (cancelled) { disposeModel(car); return; }
-      if (manifest.browserCad || manifest.attachments?.length) applyCadGeometry(car, manifest);
+      if (manifest.browserCad) applyCadGeometry(car, manifest);
       car.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(car);
       state.center = box.getCenter(new THREE.Vector3());
@@ -329,15 +398,25 @@ export default forwardRef(function Vehicle(props, ref) {
         }
         if (manifest.nativeCad && /(?:^|›\s*)top_plate(?::\d+)?$/i.test(part.path ?? part.name)) {
           state.lidId = part.id;
-          if (!latest.current.studGrid) latest.current.onCadRoof?.(manifest, readCadRoofGrid(object, manifest.parts));
+          state.roofPreview = createCadRoofPreview(object, manifest.values);
+          state.roofGrid = readCadRoofGrid(object, manifest.parts);
         }
         state.parts.set(part.id, {
-          object, position: object.position.clone(), rotation: object.quaternion.clone(),
+          object, position: object.position.clone(), rotation: object.quaternion.clone(), scale: object.scale.clone(),
           center: new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()),
         });
       }
       if (manifest.nativeCad) {
         state.makerPaint = createMakerPaint(manifest.parts, state.parts);
+        state.wheelPreview = createCadWheelPreview(state.wheels, state.parts, manifest);
+        state.mountPreview = createCadMountPreview(
+          manifest.parts.flatMap(({id, path}) => {
+            const object = state.parts.get(id)?.object;
+            const kind = path?.split('›').at(-1).trim().replace(/:\d+$/, '');
+            return object && ['Base_level_1', 'middle_base', 'Front_axis'].includes(kind) ? [[kind, object]] : [];
+          }),
+          manifest.values,
+        );
         state.studMarkers = new THREE.Group();
         scene.add(state.studMarkers);
       } else state.customizer = createBodyCustomizer(state.parts);
@@ -357,10 +436,21 @@ export default forwardRef(function Vehicle(props, ref) {
       scene.add(state.ghost);
       grid.position.set(state.center.x, box.min.y - .001, state.center.z);
       scene.add(car);
-      resize();
-      state.setView(latest.current.viewPreset ?? 'iso');
-      setStatus('');
-      latest.current.onReady?.(state.parts.size);
+      const preset = latest.current.viewPreset ?? 'iso';
+      const previous = lastCamera.current;
+      if (manifest.nativeCad && previous?.dimensions === dimensions && previous.preset === preset) {
+        half = previous.half;
+        controls.target.copy(previous.target);
+        camera.position.copy(previous.position);
+        camera.zoom = previous.zoom;
+        controls.update();
+        resize();
+      } else {
+        resize();
+        state.setView(preset);
+      }
+      syncComposition();
+      for (const attachment of latest.current.availableAttachments ?? []) void loadAccessory(attachment);
     }
     void loadCar().catch(() => { if (!cancelled) setStatus('装配网格加载失败，请重新打开工作台。'); });
 
@@ -417,10 +507,17 @@ export default forwardRef(function Vehicle(props, ref) {
     renderer.domElement.addEventListener('pointerup', up);
     renderer.domElement.addEventListener('pointermove', hover);
     renderer.domElement.addEventListener('pointerleave', leave);
-    renderer.setAnimationLoop(() => {
+    function render() {
       if (state.car && displayedProps !== latest.current) {
         displayedProps = latest.current;
         applyAssembly(state, displayedProps);
+        const next = displayedProps.cadPreview;
+        const from = manifest.values;
+        const zoom = next ? Math.max(1, next.width_base_1 / from.width_base_1, next.length_base_1 / from.length_base_1) : 1;
+        if (zoom !== previewZoom) {
+          previewZoom = zoom;
+          fitProjection(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
+        }
         if (!displayedProps.manifest.nativeCad && !displayedProps.assemblyFrame) {
           const {values, appearance, pieces} = displayedProps;
           const ground = state.stockGround - ((values.wheelDiameter ?? 34) - 34) / 2000;
@@ -443,25 +540,36 @@ export default forwardRef(function Vehicle(props, ref) {
           }
         }
         grid.visible = displayedProps.grid;
-        dirty = true;
       }
-      controls.update();
-      if (dirty) {
-        renderer.render(scene, camera);
-        dirty = false;
-        if (!lengthMeasured && state.basePart && displayedProps?.onLengthRendered) {
-          lengthMeasured = true;
-          const bounds = new THREE.Box3().setFromObject(state.basePart);
-          displayedProps.onLengthRendered(Math.round((bounds.max.z - bounds.min.z) * 100_000) / 100);
-        }
+      const cameraMoved = controls.update();
+      renderer.render(scene, camera);
+      if (state.readyCount !== undefined && shownCount !== state.readyCount) {
+        shownCount = state.readyCount;
+        setStatus('');
+        latest.current.onReady?.(shownCount);
       }
-    });
+      if (!lengthMeasured && state.basePart && displayedProps?.onLengthRendered) {
+        lengthMeasured = true;
+        const bounds = new THREE.Box3().setFromObject(state.basePart);
+        displayedProps.onLengthRendered(Math.round((bounds.max.z - bounds.min.z) * 100_000) / 100);
+      }
+      renderFrame = null;
+      if (cameraMoved) requestRender();
+    }
     return () => {
       cancelled = true;
+      if (state.car) {
+        lastCamera.current = {dimensions, preset: latest.current.viewPreset ?? 'iso', half,
+          target: controls.target.clone(), position: camera.position.clone(), zoom: camera.zoom};
+      }
       current.current = null;
       observer.disconnect();
-      renderer.setAnimationLoop(null);
+      if (renderFrame !== null) cancelAnimationFrame(renderFrame);
+      controls.removeEventListener('change', requestRender);
       controls.dispose();
+      state.mountPreview?.dispose();
+      state.wheelPreview?.dispose();
+      state.roofPreview?.dispose();
       state.makerPaint?.dispose();
       if (state.car) disposeModel(state.car);
       if (state.ghost) disposeModel(state.ghost);
@@ -469,19 +577,29 @@ export default forwardRef(function Vehicle(props, ref) {
       grid.geometry.dispose(); grid.material.dispose();
       outline.geometry.dispose(); outline.material.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [props.manifest]);
+  }, [baseManifest]);
+  useEffect(() => {
+    latest.current = {...props, previewTransforms};
+    current.current?.requestRender();
+  }, [props, previewTransforms]);
+  useEffect(() => {
+    current.current?.syncComposition();
+  }, [manifest]);
   useEffect(() => {
     current.current?.renderer.domElement.setAttribute('aria-label', t('舵机小车三维装配，可拖动旋转和滚轮缩放'));
-  }, [props.manifest, t]);
+  }, [baseManifest, t]);
   return <><div className="vehicle" ref={host} />
     {status ? <div className="loading">
       {props.manifest.nativeCad && status === meshLoading
         ? <CadProgress message={t("正在加载 CAD 模型…")}/>
         : t(status)}
-    </div> : props.cadProgress && <div className="cad-preview-progress-overlay">
-      <CadProgress message={t(props.cadProgress)}/>
+    </div> : (accessoryStatus || props.cadProgress) && <div className="cad-preview-progress-overlay">
+      {accessoryStatus === '附件网格加载失败。'
+        ? <div className="cad-preview-progress" role="alert">{t(accessoryStatus)}</div>
+        : <CadProgress message={t(accessoryStatus || props.cadProgress)}/>}
     </div>}
   </>;
 });

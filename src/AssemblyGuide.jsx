@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowCounterClockwise, CaretLeft, CaretRight, Check, Pause, Play} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
-import {assemblyFrame, assemblyStepsFor, assemblyTimeline} from './assemblyGuide.mjs';
+import {assemblyFrame, assemblyPlaybackPosition, assemblyStepsFor, assemblyTimeline} from './assemblyGuide.mjs';
 import './assemblyGuide.css';
 
 const durationPerStep = 1700;
@@ -18,7 +18,7 @@ export default function AssemblyGuide({manifest, ready, scene}) {
   }, [manifest]);
   const frame = useMemo(() => assemblyFrame(timeline, position), [timeline, position]);
   const stepCount = steps.length;
-  const index = Math.min(Math.floor(position), stepCount - 1);
+  const index = Math.max(0, Math.min(Math.floor(position), stepCount - 1));
   const step = steps[index];
 
   useEffect(() => () => cancelAnimationFrame(animation.current), []);
@@ -34,7 +34,7 @@ export default function AssemblyGuide({manifest, ready, scene}) {
     setPlaying(true);
     const start = performance.now();
     const tick = (now) => {
-      const next = Math.min(to, from + (now - start) / durationPerStep);
+      const next = assemblyPlaybackPosition(from, to, now - start, durationPerStep);
       setPosition(next);
       if (next < to) animation.current = requestAnimationFrame(tick);
       else setPlaying(false);

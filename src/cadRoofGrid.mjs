@@ -73,11 +73,15 @@ export function readCadRoofGrid(topPlate, assemblyParts) {
   grid.maxRow = Math.floor((max.z - half - grid.originZ + .01) / pitch);
   grid.cols = grid.maxCol - grid.minCol + 1;
   grid.rows = grid.maxRow - grid.minRow + 1;
-  grid.keepouts = assemblyParts.flatMap(part => {
+  return withCadRoofKeepouts(grid, assemblyParts);
+}
+
+export function withCadRoofKeepouts(grid, assemblyParts) {
+  const keepouts = assemblyParts.flatMap(part => {
     if (part.name === 'Mosaico' || /(?:^|›\s*)MOSAICO(?::\d+)?$/i.test(part.path ?? '')) {
       return [keepout(part, grid, 'Mosaico')];
     }
     return part.group === 'accessories' ? [keepout(part, grid, part.name)] : [];
   });
-  return grid;
+  return {...grid, keepouts};
 }

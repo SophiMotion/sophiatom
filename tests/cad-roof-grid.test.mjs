@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
+import {Matrix4, Vector3} from 'three';
+import {createCadRoofPreview} from '../src/cadRoofPreview.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {readCadRoofGrid} from '../src/cadRoofGrid.mjs';
 import {cellToWorld, hasStud, placePiece, worldToCell} from '../src/diy.mjs';
-import {withAttachments} from '../src/makerCad.mjs';
+import {cadDefaults, cadPreviewTransform, resizeCadStudCount, withAttachments} from '../src/makerCad.mjs';
 
 test('the stock roof grid picks full studs and reserves the mounted hardware', async () => {
   const folder = new URL('../public/model/', import.meta.url);
@@ -32,4 +34,37 @@ test('the stock roof grid picks full studs and reserves the mounted hardware', a
   const phoneRoof = readCadRoofGrid(top, withPhone.parts);
   assert.equal(placePiece([], {type: 'brick-1x1', col: 3, row: -2},
     {grid: phoneRoof, reserved: phoneRoof.keepouts}).code, 'reserved');
+});
+
+test('live roof preview increases the stud count without scaling the cylinders', async () => {
+  const folder = new URL('../public/model/', import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL('SophiAtom.json', folder), 'utf8'));
+  const bytes = await readFile(new URL(manifest.glb, folder));
+  const car = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  const top = car.scene.getObjectByName('fusion-16');
+  car.scene.updateMatrixWorld(true);
+  const preview = createCadRoofPreview(top, cadDefaults);
+  const part = manifest.parts.find(({id}) => id === top.name);
+  const stockPosition = top.position.clone();
+  const apply = dimensions => {
+    const target = resizeCadStudCount(resizeCadStudCount({...cadDefaults, ...dimensions},
+      'width_base_1'), 'length_base_1');
+    const transform = cadPreviewTransform(part, cadDefaults, target);
+    preview.apply(target, transform);
+    top.scale.set(...transform.scale);
+    top.position.copy(stockPosition).multiply(top.scale).addScaledVector(new Vector3(...transform.offset), .001);
+    top.updateMatrixWorld(true);
+    return top.children.find(node => node.isInstancedMesh);
+  };
+  const long = apply({width_base_1: 58, length_base_1: 200});
+  const count = long.count;
+  assert.ok(count > 100, 'long roof fills with new studs');
+  const instance = new Matrix4();
+  long.getMatrixAt(0, instance);
+  const scale = new Vector3().setFromMatrixScale(instance.premultiply(long.matrixWorld));
+  assert.ok(Math.abs(scale.x - 1) < 1e-6 && Math.abs(scale.z - 1) < 1e-6);
+  const short = apply({width_base_1: 58, length_base_1: 92});
+  assert.ok(short.count > 0 && short.count < count, 'studs disappear when shrinking');
+  preview.dispose();
+  assert.ok(!top.children.some(node => node.isInstancedMesh));
 });

@@ -102,3 +102,7 @@ export function assemblyFrame(timeline, position) {
   }
   return frame;
 }
+
+export function assemblyPlaybackPosition(from, to, elapsed, durationPerStep) {
+  return Math.min(to, from + Math.max(0, elapsed) / durationPerStep);
+}

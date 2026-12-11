@@ -16,7 +16,7 @@ LIMITS = {
     "width_base_1": (58, 200), "length_base_1": (92, 200),
     "height_base_1": (13, 22), "outer_diameter": (28, 48),
     "thickness_wheel": (14, 28), "inner_diameter": (17, 37),
-    "wheel_patttern_circle": (4, 24), "circle_row": (0, 5), "corcle_collumn": (1, 7),
+    "wheel_patttern_circle": (4, 24), "circle_row": (0, 12), "corcle_collumn": (1, 11),
 }
 COUNTS = {"wheel_patttern_circle", "circle_row", "corcle_collumn"}
 CHASSIS = {"Base_level_1", "middle_base", "top_plate"}
@@ -31,6 +31,12 @@ STUD_RADIUS = 2.4
 STUD_HEIGHT = 1.8
 TOP_Y = -21.512655575311
 DECK_SURFACE = 37
+REAR_MOUNT_START = 23
+REAR_MOUNT_WIDTH = 2
+REAR_TRIM_WIDTH = 28
+REAR_WALL_WIDTH = 3
+REAR_END = 68.512655575311
+WALL_SECTION_OVERLAP = .2
 
 
 class CadGeometryError(ValueError):
@@ -57,9 +63,6 @@ def validate(values):
         raise CadGeometryError("CAD_STUD_SPACE")
     if 2 * (3.75 + 8 * values["corcle_collumn"] + STUD_RADIUS) > values["length_base_1"]:
         raise CadGeometryError("CAD_STUD_SPACE")
-    hole_radius = max(4.2, values["inner_diameter"] / 2 - 2.375)
-    if 2 * hole_radius * math.sin(math.pi / values["wheel_patttern_circle"]) < 4.0:
-        raise CadGeometryError("CAD_WHEEL_PATTERN")
 
 
 def region(axis, low, high):
@@ -70,20 +73,23 @@ def region(axis, low, high):
     return cq.Solid.makeBox(*dimensions, tuple(start))
 
 
-def stretch(shape, axis, at, delta, keep_high=False):
+def stretch(shape, axis, at, delta, keep_high=False, edit_branches=None):
     """Insert or remove a straight section while translating features beyond the cut."""
-    if abs(delta) < TOL:
+    if abs(delta) < TOL and edit_branches is None:
         return shape
     direction = cq.Vector(*AXES[axis])
     low = at + min(delta, 0) if keep_high else at
     high = at if keep_high else at - min(delta, 0)
     left = shape.intersect(region(axis, -EDGE, low))
     right = shape.intersect(region(axis, high, EDGE))
+    if edit_branches is not None:
+        left, right = edit_branches(left, right)
     branches = [left.translate(direction * -delta) if keep_high else left,
                 right if keep_high else right.translate(direction * delta)]
     if delta > 0:
         plane = cq.Face.makePlane(EDGE, EDGE, direction * at, direction)
-        cross_section = shape.intersect(plane)
+        fixed = right if keep_high else left
+        cross_section = (fixed if edit_branches is not None else shape).intersect(plane)
         for face in cross_section.Faces():
             branches.append(cq.Solid.extrudeLinear(
                 face.outerWire(), face.innerWires(), direction * (-delta if keep_high else delta)
@@ -119,19 +125,43 @@ def upper_plate(plate, values, length_delta, flat_top):
 
 def chassis_part(node, kind, values, dx, dl, dz):
     shape = node.obj.moved(node.loc)
+    def resize_width(part, cut):
+        return stretch(stretch(part, 0, cut, dx), 0, -cut, dx, keep_high=True)
+
+    if kind == "Base_level_1":
+        if not (dx or dl or dz):
+            return shape
+        rear_cut = REAR_TRIM_WIDTH if dx < 0 else REAR_MOUNT_WIDTH
+
+        def resize_regions(rear, front):
+            if dz < 0:
+                rear = rear.intersect(region(2, -EDGE, values["height_base_1"]))
+            rear = resize_width(rear, rear_cut)
+            if dz > 0:
+                side = values["width_base_1"] / 2 - REAR_WALL_WIDTH
+                strips = [region(0, -EDGE, -side), region(0, side, EDGE),
+                          region(1, -EDGE, -REAR_END + REAR_WALL_WIDTH).intersect(region(0, -side, side))]
+                plane = cq.Face.makePlane(EDGE, EDGE, (0, 0, DEFAULTS["height_base_1"] - WALL_SECTION_OVERLAP), (0, 0, 1))
+                section = rear.intersect(plane)
+                rise = cq.Vector(0, 0, dz + WALL_SECTION_OVERLAP)
+                extensions = [cq.Solid.extrudeLinear(face.outerWire(), face.innerWires(), rise)
+                              for strip in strips for face in section.intersect(strip).Faces()]
+                if extensions:
+                    rear = rear.fuse(*extensions, tol=TOL).clean()
+            return rear, stretch(resize_width(front, 25.15), 2, 12.25, dz)
+
+        return stretch(shape, 1, -REAR_MOUNT_START, dl, keep_high=True, edit_branches=resize_regions)
+
     geometry = bool(dx or dl)
     change_pattern = kind == "top_plate" and (geometry or any(values[key] != DEFAULTS[key] for key in ("circle_row","corcle_collumn")))
     if change_pattern:
         shape = shape.intersect(region(2, -EDGE, DECK_SURFACE))
     if geometry:
-        shape = stretch(shape, 0, 25.15, dx)
-        shape = stretch(shape, 0, -25.15, dx, keep_high=True)
+        shape = resize_width(shape, 25.15)
         shape = stretch(shape, 1, -27, dl, keep_high=True)
-    if kind == "Base_level_1" and dz:
-        shape = stretch(shape, 2, 12.25, dz)
     if change_pattern:
         shape = upper_plate(shape, values, dl, DECK_SURFACE)
-    if kind != "Base_level_1" and dz:
+    if dz:
         shape = shape.translate((0, 0, dz))
     return shape
 
@@ -146,6 +176,7 @@ def wheel_part(stock, kind, values):
     height = values["thickness_wheel"]
     count = int(values["wheel_patttern_circle"])
     shoulder = 1.5
+    tread_band = 1.85
     cavity_floor = 2
     rim_start = height - 4
     front = kind == "front_wheel"
@@ -160,11 +191,16 @@ def wheel_part(stock, kind, values):
     else:
         # Keep the distinctive servo horn socket and the entire inboard flange from the STEP.
         mount = stock.intersect(cylinder(6.2, 6, 0)).fuse(stock.intersect(region(2, -4, 0)), tol=TOL)
-    tire = tire.cut(cylinder(6.18, 6.01, -.01), tol=TOL).fuse(mount, tol=TOL)
+    hub_pieces = [mount]
+    if front:
+        # Join the stock hub to the web below the wheel bowl while leaving the axle cavity open.
+        hub_pieces.append(cylinder(6.3, .9, .55).cut(cylinder(4.3, .92, .54), tol=TOL))
+    tire = tire.cut(cylinder(6.18, 6.01, -.01), tol=TOL).fuse(*hub_pieces, tol=TOL)
 
     pattern_radius = inside - 2.375
+    bore_radius = min(1.975, pattern_radius * math.sin(math.pi / count) - .125)
     cutouts = [
-        cylinder(1.975, height, -.02 if front else 2, at_polar(pattern_radius, (i + .5) * math.tau / count))
+        cylinder(bore_radius, height, -.02 if front else 2, at_polar(pattern_radius, (i + .5) * math.tau / count))
         for i in range(count)
     ]
     # The imported rim has a repeating pair of rounded tread grooves for each sector.
@@ -175,7 +211,7 @@ def wheel_part(stock, kind, values):
         groove_spacing = min(math.tau / count * .21, 1.59 / outside)
         for sign in (-1, 1):
             center = at_polar(outside + 2.0 - groove_depth, theta + sign * groove_spacing)
-            cutouts.append(cylinder(2, height - 2 * shoulder, shoulder, center))
+            cutouts.append(cylinder(2, height - 2 * tread_band, tread_band, center))
     return tire.cut(*cutouts, tol=TOL).clean()
 
 

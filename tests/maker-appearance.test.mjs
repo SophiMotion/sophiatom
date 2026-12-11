@@ -36,8 +36,10 @@ test('paint matches both stock and regenerated parts without affecting shared ma
     assert.equal(objects.get(phoneMount.part.id).object.material, stock);
     assert.equal(objects.get(spoiler.part.id).object.material.color.getHexString(), 'dd0000');
     paint.apply(normalizeMakerColors());
-    assert.ok([...objects.values()].every(({object}) => object.material === stock));
+    assert.equal(objects.get('fusion-1').object.material.color.getHexString(), '0001ff');
+    assert.equal(objects.get('fusion-16').object.material.color.getHexString(), '0001ff');
     paint.dispose();
+    assert.ok([...objects.values()].every(({object}) => object.material === stock));
   }
   geometry.dispose();
   stock.dispose();

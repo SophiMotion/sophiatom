@@ -1,9 +1,11 @@
 import {cadAttachments} from './makerCad.mjs';
 
+const topPlateBlue = '#0001ff';
+
 export const makerPaintZones = [
-  {id: 'lower', label: '下层底盘', fallback: '#000000', components: ['base_level_1']},
+  {id: 'lower', label: '下层底盘', fallback: topPlateBlue, components: ['base_level_1']},
   {id: 'middle', label: '中层底盘', fallback: '#ebebe5', components: ['middle_base']},
-  {id: 'top', label: '顶板', fallback: '#0001ff', components: ['top_plate']},
+  {id: 'top', label: '顶板', fallback: topPlateBlue, components: ['top_plate']},
   {id: 'wheels', label: '车轮', fallback: '#ebebe5', components: ['front_wheel', 'rear_wheel']},
 ];
 
@@ -26,18 +28,20 @@ export function createMakerPaint(parts, objects) {
   const groups = new Map(paintZones.map(({id}) => [id, {
     entries: [], copies: new Map(), color: null,
   }]));
-  for (const {id, path} of parts) {
+  function register({id, path}) {
     const component = path?.split('›').at(-1).trim().replace(/:\d+$/, '').toLowerCase();
     const group = groups.get(zoneByComponent.get(component));
-    if (!group) continue;
+    if (!group) return;
     objects.get(id)?.object.traverse(node => {
       if (node.isMesh && node.material) group.entries.push({node, stock: node.material});
     });
+    group.color = undefined;
   }
+  parts.forEach(register);
 
   function apply(colors) {
     for (const [id, group] of groups) {
-      const color = colors[id];
+      const color = colors[id] ?? (id === 'lower' || id === 'top' ? topPlateBlue : null);
       if (color === group.color) continue;
       group.color = color;
 
@@ -60,12 +64,12 @@ export function createMakerPaint(parts, objects) {
   }
 
   function dispose() {
-    apply(normalizeMakerColors());
-    for (const {copies} of groups.values()) {
+    for (const {entries, copies} of groups.values()) {
+      for (const {node, stock} of entries) node.material = stock;
       for (const copy of copies.values()) copy.dispose();
       copies.clear();
     }
   }
 
-  return {apply, dispose};
+  return {apply, dispose, register};
 }

@@ -1,6 +1,6 @@
 # 舵机小车工作台
 
-[在线打开舵机小车工作台](https://sytt198.github.io/servo-car-studio/)。在本机先执行 `npm ci` 和 `npm run build`，再运行 `npm start` 或在 Windows 双击「打开舵机小车网页.cmd」。
+[在线打开舵机小车工作台](https://sophistudio.com/sophiatom/)。在本机先执行 `npm ci` 和 `npm run build`，再运行 `npm start` 或在 Windows 双击「打开舵机小车网页.cmd」。
 
 ## 结构与拼搭
 

@@ -7,6 +7,14 @@ import {normalizeAppearance} from '../src/project.mjs';
 const {parts, spoiler, phoneMount} = JSON.parse(readFileSync(new URL('../public/model/SophiAtom.json', import.meta.url)));
 const distribution = [1, 1, 2, 4, 6, 1, 1, 1, 1];
 
+test('an animation frame older than the click cannot move playback before the first step', async () => {
+  const {assemblyPlaybackPosition} = await import('../src/assemblyGuide.mjs');
+  assert.equal(assemblyPlaybackPosition(0, 9, -16, 1700), 0);
+  assert.equal(assemblyPlaybackPosition(2, 9, -16, 1700), 2);
+  assert.equal(assemblyPlaybackPosition(2, 9, 1700, 1700), 3);
+  assert.equal(assemblyPlaybackPosition(2, 9, 20000, 1700), 9);
+});
+
 test('saved projects restore the two attachments independently', () => {
   const legacy = normalizeAppearance({spoiler: true});
   assert.equal(legacy.spoiler, true);
