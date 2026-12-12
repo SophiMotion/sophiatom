@@ -8,11 +8,14 @@
 #include <errno.h>
 #include "drive_core.h"
 #include "web_assets.h"
+#include "wifi_config.h"
+#include <esp_partition.h>
 
 constexpr int LEFT_PIN = 19;   // XIAO D8 -> SERVO1_PWM -> J7
 constexpr int RIGHT_PIN = 20;  // XIAO D9 -> SERVO2_PWM -> J8
 constexpr char AP_SSID[] = "MakerFire-C6";
 constexpr char AP_PASSWORD[] = "makerfire88";
+car::WifiCredentials apWifi{};
 const IPAddress AP_IP(192, 168, 4, 1);
 WebServer server(80);
 DNSServer dns;
@@ -142,8 +145,18 @@ void loadConfig() {
   }
   preferences.end();
 }
+void loadWifiConfig() {
+  memcpy(apWifi.ssid, AP_SSID, sizeof(AP_SSID));
+  memcpy(apWifi.password, AP_PASSWORD, sizeof(AP_PASSWORD));
+  const auto *partition = esp_partition_find_first(static_cast<esp_partition_type_t>(0x40), ESP_PARTITION_SUBTYPE_ANY, "makerwifi");
+  uint8_t record[112]; car::WifiCredentials candidate{};
+  if (partition && partition->size >= sizeof(record)
+      && esp_partition_read(partition, 0, record, sizeof(record)) == ESP_OK
+      && car::decodeWifiRecord(record, sizeof(record), candidate)) apWifi = candidate;
+}
 void setup() {
   Serial.begin(115200);
+  loadWifiConfig();
   loadConfig();
   bool leftOK = ledcAttach(LEFT_PIN, 50, 14);
   bool rightOK = ledcAttach(RIGHT_PIN, 50, 14);
@@ -152,7 +165,7 @@ void setup() {
   if (leftOK && rightOK) pwmReady = xTaskCreate(motorTask, "servo-watchdog", 4096, nullptr, 3, nullptr) == pdPASS;
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255,255,255,0));
-  if (!WiFi.softAP(AP_SSID, AP_PASSWORD, 6, false, 2)) {
+  if (!WiFi.softAP(apWifi.ssid, apWifi.password, 6, false, 2)) {
     stopAll(); Serial.println("Wi-Fi AP failed"); return;
   }
   dns.start(53, "*", AP_IP);
@@ -168,7 +181,7 @@ void setup() {
     server.sendHeader("Location", "http://192.168.4.1/"); server.send(302, "text/plain", "Open controller");
   });
   server.begin();
-  Serial.printf("\nMakerFire ready | PWM %s\nWi-Fi: %s\nPassword: %s\nhttp://192.168.4.1/\n", pwmReady ? "OK" : "FAILED", AP_SSID, AP_PASSWORD);
+  Serial.printf("\nMakerFire ready | PWM %s\nWi-Fi: %s\nPassword: %s\nhttp://192.168.4.1/\n", pwmReady ? "OK" : "FAILED", apWifi.ssid, apWifi.password);
 }
 void loop() {
   dns.processNextRequest(); server.handleClient(); delay(2);

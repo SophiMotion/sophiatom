@@ -9,7 +9,7 @@ function error(message){neutral();hint.textContent=message;hint.classList.add('e
 const driver=new Driver({onWheels:(l,r)=>{model.setWheels(l,r);if(!l&&!r&&!pressing)motion.textContent='停止';},onConnection:(online,text)=>{connection.className='connection '+(online?'online':'offline');connection.querySelector('span').textContent=text;},onError:error});
 function stop(emergency=false){neutral();driver.stop(emergency);}
 async function start(name,source){
-  if(!driver.online){error('请连接 MakerFire-S3 Wi-Fi，再打开 192.168.4.1');return;}
+  if(!driver.online){error('请连接小车 Wi-Fi，再打开 192.168.4.1');return;}
   if(pressing)return;
   pressing={name,source};hint.textContent='按住行驶，松手即停';hint.classList.remove('error');
   const button=document.querySelector(`[data-drive="${name}"]`);button.classList.add('active');

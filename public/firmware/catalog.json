@@ -15,6 +15,11 @@
       "label": "MakerFire ESP32-C6 热点遥控 · 四轮模型",
       "password": "makerfire88",
       "source": "firmware/makerfire-c6/source.zip",
+      "wifiConfig": {
+        "address": 4124672,
+        "size": 4096,
+        "format": "makerfire-wifi-v1"
+      },
       "files": [
         {
           "name": "bootloader",
@@ -27,7 +32,7 @@
           "name": "partitions",
           "address": 32768,
           "size": 3072,
-          "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1",
+          "sha256": "fab32636e8e4d87662dcba792a851d6a2ab4ace146c4705b3efe96170ac3b9e0",
           "path": "firmware/makerfire-c6/partitions.bin"
         },
         {
@@ -40,9 +45,16 @@
         {
           "name": "app",
           "address": 65536,
-          "size": 999968,
-          "sha256": "5b9c0335ae5e01fc44fb117961129e6eefb7c1c3899dc130bd5947ba68687045",
+          "size": 1000896,
+          "sha256": "2c5d110c2c75541d17584f03fc90231fffc20ddf15ed031a48698db736a597b6",
           "path": "firmware/makerfire-c6/app.bin"
+        },
+        {
+          "name": "wifi",
+          "address": 4124672,
+          "size": 4096,
+          "sha256": "5ede9d14d7976750d077efeeb296632e39984e25bcd94a6d0d7d7bccdf7e9299",
+          "path": "firmware/makerfire-c6/wifi.bin"
         }
       ]
     },
@@ -60,6 +72,11 @@
       "label": "MakerFire ESP32-S3 热点遥控 · 四轮模型",
       "password": "makerfire88",
       "source": "firmware/makerfire-s3/source.zip",
+      "wifiConfig": {
+        "address": 8318976,
+        "size": 4096,
+        "format": "makerfire-wifi-v1"
+      },
       "files": [
         {
           "name": "bootloader",
@@ -72,7 +89,7 @@
           "name": "partitions",
           "address": 32768,
           "size": 3072,
-          "sha256": "1d9cca96de0fe07ad7fc0648b9878ddecd9ce565e38b589ad20fea698ed4c80c",
+          "sha256": "88435c79eabd3556f6b2c0438c7bc346b2c783d1e51bc4c8687fe3b5977a4beb",
           "path": "firmware/makerfire-s3/partitions.bin"
         },
         {
@@ -85,9 +102,16 @@
         {
           "name": "app",
           "address": 65536,
-          "size": 922928,
-          "sha256": "e400ad182250ee49c4765793102cfbea60e1cc97a269b1e7936572dfef0d1973",
+          "size": 923680,
+          "sha256": "1be5a74a9c67ff3cb4e9be400bcf099806f6bf40ddbbab5814a90c92552b9ff1",
           "path": "firmware/makerfire-s3/app.bin"
+        },
+        {
+          "name": "wifi",
+          "address": 8318976,
+          "size": 4096,
+          "sha256": "cc6c6ca52e23215c07882b2cd417e1b3484a43f0a51a14e4e052817949057470",
+          "path": "firmware/makerfire-s3/wifi.bin"
         }
       ]
     }

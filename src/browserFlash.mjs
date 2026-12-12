@@ -1,4 +1,5 @@
 import SparkMD5 from 'spark-md5';
+import {encodeWifiConfig,decodeWifiConfig,wifiConfigAddress,validateWifiSettings} from './wifiConfig.mjs';
 
 const BOARDS = {
   esp32c6: {id:'makerfire-c6',chip:'ESP32-C6',chipId:13,flashSize:4194304,pins:[19,20]},
@@ -17,16 +18,20 @@ export function validateCatalogue(value) {
     const board=BOARDS[raw?.board];
     if(!board||raw.id!==board.id||raw.chip!==board.chip||raw.flashSize!==board.flashSize||ids.has(raw.id))throw Error('固件板型或芯片信息无效。');
     ids.add(raw.id);
-    if(!Array.isArray(raw.files)||raw.files.length!==4)throw Error('固件必须包含四个写入片段。');
+    const wifi=raw.wifiConfig;
+    if(wifi&&(wifi.address!==wifiConfigAddress(raw.board)||wifi.size!==4096||wifi.format!=='makerfire-wifi-v1'))throw Error('Wi-Fi 配置分区信息无效。');
+    const addresses=wifi?[...ADDRESSES,wifi.address]:ADDRESSES;
+    if(!Array.isArray(raw.files)||raw.files.length!==addresses.length)throw Error('固件片段数量无效。');
     const prefix=`firmware/${raw.id}/`;
     const allowedPath=path=>typeof path==='string'&&path.startsWith(prefix)&&/^[a-z0-9_.-]+$/i.test(path.slice(prefix.length));
     if(!allowedPath(raw.source)||!raw.source.endsWith('.zip'))throw Error('源码下载路径无效。');
     const files=raw.files.map(file=>{
-      if(!file||!allowedPath(file.path)||!file.path.endsWith('.bin')||!Number.isSafeInteger(file.size)||file.size<=0||!/^[a-f0-9]{64}$/.test(file.sha256)||!ADDRESSES.includes(file.address)||file.address+file.size>board.flashSize)throw Error('固件地址、长度、路径或校验信息无效。');
+      if(!file||!allowedPath(file.path)||!file.path.endsWith('.bin')||!Number.isSafeInteger(file.size)||file.size<=0||!/^[a-f0-9]{64}$/.test(file.sha256)||!addresses.includes(file.address)||file.address+file.size>board.flashSize||(wifi&&file.address===wifi.address&&file.size!==4096))throw Error('固件地址、长度、路径或校验信息无效。');
       return Object.freeze({name:String(file.name).slice(0,40),path:file.path,address:file.address,size:file.size,sha256:file.sha256});
     }).sort((a,b)=>a.address-b.address);
-    for(let i=0;i<files.length;i++)if(files[i].address!==ADDRESSES[i]||(i&&files[i-1].address+files[i-1].size>files[i].address))throw Error('固件写入地址重复或重叠。');
-    return Object.freeze({id:raw.id,board:raw.board,chip:board.chip,chipId:board.chipId,flashSize:board.flashSize,pins:Object.freeze(board.pins),label:String(raw.label||raw.id).slice(0,80),ssid:String(raw.ssid||'').slice(0,32),password:String(raw.password||'').slice(0,63),source:raw.source,files:Object.freeze(files)});
+    for(let i=0;i<files.length;i++)if(files[i].address!==addresses[i]||(i&&files[i-1].address+files[i-1].size>files[i].address))throw Error('固件写入地址重复或重叠。');
+    if(wifi)validateWifiSettings({ssid:raw.ssid,password:raw.password});
+    return Object.freeze({id:raw.id,board:raw.board,chip:board.chip,chipId:board.chipId,flashSize:board.flashSize,pins:Object.freeze(board.pins),label:String(raw.label||raw.id).slice(0,80),ssid:String(raw.ssid||''),password:String(raw.password||''),source:raw.source,...(wifi&&{wifiConfig:Object.freeze({address:wifi.address,size:4096,format:wifi.format})}),files:Object.freeze(files)});
   });
   return {schema:1,firmwares};
 }
@@ -46,6 +51,24 @@ async function verifyBytes(entry,files) {
       if(data.length<24||data[0]!==0xe9||(data[12]|data[13]<<8)!==entry.chipId)throw Error(`${expected.name} 镜像芯片与所选板型不匹配。`);
     }
   }));
+  if(entry.wifiConfig){
+    const table=files.find(file=>file.address===0x8000).data,view=new DataView(table.buffer,table.byteOffset,table.byteLength);let found=0;
+    for(let offset=0;offset+32<=table.length;offset+=32)if(view.getUint16(offset,true)===0x50aa&&new TextDecoder().decode(table.subarray(offset+12,offset+28)).replace(/\0.*$/,'')==='makerwifi'){
+      if(table[offset+2]!==0x40||table[offset+3]!==0||view.getUint32(offset+4,true)!==entry.wifiConfig.address||view.getUint32(offset+8,true)!==4096)throw Error('Wi-Fi 配置与分区表不匹配。');found++;
+    }
+    if(found!==1)throw Error('固件缺少唯一的 Wi-Fi 配置分区。');
+    const wifi=decodeWifiConfig(files.find(file=>file.address===entry.wifiConfig.address).data);
+    if(wifi.ssid!==entry.ssid||wifi.password!==entry.password)throw Error('Wi-Fi 配置与固件清单不匹配。');
+  }
+}
+
+export async function configureFirmwareWifi(packet,settings){
+  if(!records.has(packet))throw Error('请先载入并校验固件。');
+  if(!packet.entry.wifiConfig)throw Error('当前固件不支持网页 Wi-Fi 设置，请刷新页面载入新版固件。');
+  const wifi=validateWifiSettings(settings),data=encodeWifiConfig(wifi),sha256=await digest(data),address=packet.entry.wifiConfig.address;
+  const entry=Object.freeze({...packet.entry,...wifi,files:Object.freeze(packet.entry.files.map(file=>file.address===address?Object.freeze({...file,sha256}):file))});
+  const files=Object.freeze(packet.files.map(file=>file.address===address?Object.freeze({address,data}):file));
+  const prepared=Object.freeze({...packet,entry,files,key:entry.id+':'+entry.files.map(file=>file.sha256).join(':')});records.set(prepared,entry);return prepared;
 }
 
 export async function prepareFirmware(raw,{fetcher=globalThis.fetch,baseUrl=new URL(import.meta.env?.BASE_URL??'./',globalThis.document?.baseURI??'http://localhost/').href}={}) {

@@ -132,6 +132,10 @@
 .flash-mode-tabs {padding:0;margin:-4px 0 20px;}
 .flash-mode-tabs button {font-size:13px;padding:10px 13px;}
 .flash-board-label {display:grid;gap:7px;margin:17px 0 12px;font-size:13px;color:#425979;}
+.flash-wifi-inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;}
+.flash-wifi-inputs label {display:grid;gap:6px;font-size:13px;}
+.flash-wifi-inputs input {width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;}
+@media(max-width:600px){.flash-wifi-inputs{grid-template-columns:1fr;}}
 .flash-firmware-info {padding:14px;border:1px solid var(--line);border-radius:10px;background:#f6f8ff;}
 .flash-firmware-info h3 {margin:0 0 12px;font-size:15px;}
 .flash-firmware-info dl {display:flex;gap:22px;flex-wrap:wrap;margin:0 0 9px;font-size:12px;}

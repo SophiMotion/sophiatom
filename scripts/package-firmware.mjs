@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import JSZip from 'jszip';
+import {encodeWifiConfig,wifiConfigAddress} from '../src/wifiConfig.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const sha=data=>createHash('sha256').update(data).digest('hex');
 const boards=[{board:'esp32c6',id:'makerfire-c6',chip:'ESP32-C6',chipId:13,flashSize:4194304,pins:[19,20],ssid:'MakerFire-C6'},{board:'esp32s3',id:'makerfire-s3',chip:'ESP32-S3',chipId:9,flashSize:8388608,pins:[7,8],ssid:'MakerFire-S3'}];
@@ -22,6 +23,14 @@ export async function packageFirmware({buildC6=path.join(root,'.firmware-build/c
    await writeFile(path.join(directory,name+'.bin'),data);
    files.push({name,address,size:data.length,sha256:sha(data),path:`firmware/${board.id}/${name}.bin`});
   }
+  const wifi=encodeWifiConfig({ssid:board.ssid,password:'makerfire88'}),address=wifiConfigAddress(board.board);
+  // Confirm that the compiled partition table reserves precisely this sector.
+  const partitions=await readFile(path.join(directory,'partitions.bin'));
+  let matched=false;
+  for(let offset=0;offset+32<=partitions.length;offset+=32)if(partitions.readUInt16LE(offset)===0x50aa&&partitions.subarray(offset+12,offset+28).toString().replace(/\0.*$/,'')==='makerwifi')matched=partitions[offset+2]===0x40&&partitions[offset+3]===0&&partitions.readUInt32LE(offset+4)===address&&partitions.readUInt32LE(offset+8)===4096;
+  if(!matched)throw Error('Compiled Wi-Fi partition missing for '+board.id);
+  await writeFile(path.join(directory,'wifi.bin'),wifi);
+  files.push({name:'wifi',address,size:wifi.length,sha256:sha(wifi),path:`firmware/${board.id}/wifi.bin`});
   const zip=new JSZip(),source=zip.folder(board.id),sourceRoot=path.join(root,'firmware',board.id);
   async function add(relative=''){
    for(const item of await readdir(path.join(sourceRoot,relative),{withFileTypes:true})){
@@ -31,7 +40,7 @@ export async function packageFirmware({buildC6=path.join(root,'.firmware-build/c
    }
   }
   await add();await writeFile(path.join(directory,'source.zip'),await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'}));
-  firmwares.push({...board,label:`MakerFire ${board.chip} 热点遥控 · 四轮模型`,password:'makerfire88',source:`firmware/${board.id}/source.zip`,files});
+  firmwares.push({...board,label:`MakerFire ${board.chip} 热点遥控 · 四轮模型`,password:'makerfire88',source:`firmware/${board.id}/source.zip`,wifiConfig:{address,size:4096,format:'makerfire-wifi-v1'},files});
  }
  const catalogue={schema:1,firmwares};await writeFile(path.join(root,'public/firmware/catalog.json'),JSON.stringify(catalogue,null,2)+'\n');
  console.log('Packaged C6/S3 firmware, SHA-256 catalogue and matching source archives.');return catalogue;
