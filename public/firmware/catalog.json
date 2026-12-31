@@ -12,7 +12,7 @@
         20
       ],
       "ssid": "MakerFire-C6",
-      "label": "MakerFire ESP32-C6 热点遥控 · 四轮模型",
+      "label": "MakerFire ESP32-C6 热点遥控 · USB 动作",
       "password": "makerfire88",
       "source": "firmware/makerfire-c6/source.zip",
       "wifiConfig": {
@@ -20,6 +20,7 @@
         "size": 4096,
         "format": "makerfire-wifi-v1"
       },
+      "motionFormat": "makerfire-motion-v1",
       "files": [
         {
           "name": "bootloader",
@@ -45,8 +46,8 @@
         {
           "name": "app",
           "address": 65536,
-          "size": 1000896,
-          "sha256": "2c5d110c2c75541d17584f03fc90231fffc20ddf15ed031a48698db736a597b6",
+          "size": 1002912,
+          "sha256": "dfae60ca268989e9c606733785e850235118ead7b797f5721732b4b9b273d33e",
           "path": "firmware/makerfire-c6/app.bin"
         },
         {
@@ -69,7 +70,7 @@
         8
       ],
       "ssid": "MakerFire-S3",
-      "label": "MakerFire ESP32-S3 热点遥控 · 四轮模型",
+      "label": "MakerFire ESP32-S3 热点遥控 · USB 动作",
       "password": "makerfire88",
       "source": "firmware/makerfire-s3/source.zip",
       "wifiConfig": {
@@ -77,6 +78,7 @@
         "size": 4096,
         "format": "makerfire-wifi-v1"
       },
+      "motionFormat": "makerfire-motion-v1",
       "files": [
         {
           "name": "bootloader",
@@ -102,8 +104,8 @@
         {
           "name": "app",
           "address": 65536,
-          "size": 923680,
-          "sha256": "1be5a74a9c67ff3cb4e9be400bcf099806f6bf40ddbbab5814a90c92552b9ff1",
+          "size": 925200,
+          "sha256": "4c2b72b4b813978f1da3f136b4507394233afd0b5125495266e7bf02ccd7dd70",
           "path": "firmware/makerfire-s3/app.bin"
         },
         {

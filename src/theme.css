@@ -1,0 +1,105 @@
+:root {
+  --surface: #fff;
+  --soft: #eff4fc;
+  --canvas: #e9edf3;
+  --subtle: #53657e;
+  --accent-solid:#0057ff;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  color:#e6eef9;
+  background:#101824;
+  --ink:#e6eef9;
+  --white:#1b2637;
+  --surface:#1b2637;
+  --soft:#23344b;
+  --canvas:#141e2e;
+  --line:#34465f;
+  --muted:#afc0d6;
+  --subtle:#c0d0e5;
+  --blue:#82b3ff;
+  --accent-solid:#2968e3;
+}
+.theme-switch {min-width:78px}
+.export-layout {align-items:start;grid-template-columns:minmax(375px,.9fr) minmax(0,1.1fr);gap:clamp(20px,4vw,68px);padding:clamp(20px,4vw,56px)}
+.export-copy {padding:12px 0}
+.export-copy h1 {font-size:clamp(28px,3vw,40px)}
+.export-options {margin:24px 0 14px}
+.export-row {padding:20px 0;gap:14px;grid-template-columns:46px minmax(0,1fr) auto}
+.export-row b {font-size:15px}
+.export-row .file-icon {width:46px;height:46px;border-radius:12px}
+.export-options:not(.restricted-exports) .export-row:nth-child(2) .file-icon {color:#008576;background:#dff6f0}
+.export-row .button {color:var(--blue);background:var(--surface)}
+.export-scene {height:clamp(400px,63vh,740px);min-height:380px;position:sticky;top:24px;border-radius:18px}
+.extra-exports {display:inline-flex;gap:6px;align-items:center;padding:10px 0;font-size:13px;margin-top:8px;color:var(--muted)}
+.extra-exports:hover {color:var(--blue)}
+.restricted-exports {margin-top:4px}
+.restricted-exports .export-row {padding:11px 0}
+.project-import {margin-top:14px}
+.export-dialog {width:min(385px,92vw);padding:25px;border:1px solid var(--line);color:var(--ink);background:var(--surface);border-radius:16px;box-shadow:0 16px 55px #08172835}
+.export-dialog::backdrop {background:#111f3966;backdrop-filter:blur(3px)}
+.export-dialog h2 {display:flex;gap:9px;align-items:center}
+.export-dialog h2 svg {color:var(--blue)}
+.export-dialog label {display:grid;gap:8px;margin:24px 0 12px;font-size:13px;color:var(--subtle)}
+.export-dialog input {padding:10px 12px;color:var(--ink);font-size:16px}
+.export-dialog .button-row {justify-content:flex-end;margin-top:20px}
+.export-dialog button {min-width:79px}
+:root[data-theme="dark"] :is(.topbar,.sidebar,.part-tree,.inspector,.footer,.motion-left,.motion-right,.appearance-card,.assembly-instructions,.assembly-preview,.segmented,.button,.selected-part,.cad-preview-progress,.kit-card,.diy-piece,.motion-frame) {
+  background:var(--surface);color:var(--ink)
+}
+:root[data-theme="dark"] :is(input:not([type=checkbox],[type=range],[type=color]),select,textarea:not(.editor)) {background:#142031;color:var(--ink)}
+:root[data-theme="dark"] :is(input,textarea)::placeholder {color:#8ba1bb}
+:root[data-theme="dark"] :is(.scene-panel,.export-scene,.motion-scene,.assembly-viewport,.loading) {background:var(--canvas)}
+:root[data-theme="dark"] .scene-foot {background:#1a2639f5}
+:root[data-theme="dark"] :is(.loading,.scene-foot,.navigation a,.scene-source,.tree-row button,.group-label small,.search,.range-label,.param-line>div,.native-parameters dd,.section-heading>p:last-child,.export-copy>p:not(.kicker),.export-row p,.motion-frames-heading>span,.motion-frame-title>span,.motion-frame-wheels,.wheel-readout,.transport .time,.local-tabs button,.model-settings label,.model-settings summary,.editor-heading span,.step-table th,.flash-board-label,.flash-log summary,.mosaico-toggle small,.diy-piece small,.workshop-schematic figcaption,.kit-card b,.kicker) {color:var(--subtle)}
+:root[data-theme="dark"] :is(.assembly-current,.assembly-step-number,.timeline,.motion-frame[aria-current],.workshop-table th,.station-connect,.station-result pre,.flash-firmware-info,.part-detail,.proposal,.chip,.serial-log,.number,.file-icon,.kit-icon,.tree-row.selected,.tree-row:hover,.kit-card:hover,.kit-card.selected,.diy-piece.selected,.c6-connect) {color:var(--ink);background:var(--soft);border-color:var(--line)}
+:root[data-theme="dark"] :is(.button.active,.button:hover:enabled,.segmented button.active,.assembly-steps button[aria-current],.assembly-steps button:hover:enabled,.navigation a:hover) {background:#223d63;color:#abd0ff;border-color:#4a6d9c}
+:root[data-theme="dark"] :is(.navigation a[aria-current],.local-tabs button.active,.tree-row.selected button,.file-icon,.export-row .button) {color:var(--blue)}
+:root[data-theme="dark"] :is(.primary,.assembly-steps button[aria-current] .assembly-step-number) {background:var(--accent-solid);border-color:var(--accent-solid);color:#fff}
+:root[data-theme="dark"] :is(.primary:hover:enabled,a.primary:hover) {background:#3476fa}
+:root[data-theme="dark"] .motion-frame[aria-current] {border-color:var(--blue)}
+:root[data-theme="dark"] .flash-firmware-info :is(dt,dd) {color:var(--subtle)}
+:root[data-theme="dark"] .flash-success {background:#173732;border-color:#246557}
+:root[data-theme="dark"] :is(.flash-success h3,.flash-device) {color:#78e8bf}
+:root[data-theme="dark"] .error {background:#442c36;color:#ffc7bd}
+:root[data-theme="dark"] .danger {color:#ff9689}
+:root[data-theme="dark"] .toast {border:1px solid var(--line)}
+:root[data-theme="dark"] .editor {background:#101b2b;color:#d0e5ff;border-color:var(--line)}
+:root[data-theme="dark"] .brand img {filter:brightness(1.35)}
+:root[data-theme="dark"] .export-options:not(.restricted-exports) .export-row:nth-child(2) .file-icon {background:#143e39;color:#81e1c6}
+@media (max-width:1060px){
+  .topbar {gap:10px}
+  .navigation a {padding-inline:9px}
+  .theme-switch {min-width:38px;padding:8px}
+  .theme-switch span {display:none}
+}
+@media (max-width:900px){
+  .topbar {flex-wrap:wrap;gap:0 10px;height:auto;padding:8px 12px 0}
+  .theme-switch {margin-left:auto}
+  .navigation {order:3;width:100%;height:45px;margin:4px 0 0;overflow:auto;justify-content:safe center}
+  .export-layout {display:flex;flex-direction:column;padding:14px;gap:12px}
+  .export-scene {order:-1;position:relative;width:100%;height:42vh;min-height:230px;top:0}
+  .export-copy {width:100%;padding:6px 0}
+}
+@media (max-width:600px) {
+  .scene-head {flex-wrap:wrap;gap:6px}
+  .scene-head h1 {font-size:23px}
+  .export-row {grid-template-columns:34px minmax(0,1fr) auto;gap:8px;padding:14px 0}
+  .export-row .file-icon {height:34px;width:34px;border-radius:8px}
+  .export-row .button {font-size:12px;padding:7px;min-height:35px}
+  .export-row b {font-size:13px}
+  .export-row p {font-size:11px}
+  .navigation {gap:1px}
+  .navigation a {padding-inline:5px;gap:4px}
+  .export-layout {padding:10px 14px}
+  .restricted-exports .export-row {grid-template-columns:34px minmax(0,1fr)}
+  .restricted-exports .button {grid-column:2;justify-self:start}
+}
+@media (max-width:480px) {
+  .navigation a {flex-direction:column;justify-content:center;gap:2px;font-size:11px}
+  .navigation {height:51px}
+  .language-select {max-width:89px}
+  .brand {font-size:15px}
+  .brand img {width:26px}
+}
+

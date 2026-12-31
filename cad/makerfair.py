@@ -13,10 +13,10 @@ DEFAULTS = {
     "wheel_patttern_circle": 10, "circle_row": 3, "corcle_collumn": 5,
 }
 LIMITS = {
-    "width_base_1": (58, 200), "length_base_1": (92, 200),
-    "height_base_1": (13, 22), "outer_diameter": (28, 48),
-    "thickness_wheel": (14, 28), "inner_diameter": (17, 37),
-    "wheel_patttern_circle": (4, 24), "circle_row": (0, 12), "corcle_collumn": (1, 11),
+    "width_base_1": (58, 600), "length_base_1": (92, 600),
+    "height_base_1": (13, 66), "outer_diameter": (28, 144),
+    "thickness_wheel": (14, 84), "inner_diameter": (17, 111),
+    "wheel_patttern_circle": (4, 72), "circle_row": (0, 36), "corcle_collumn": (1, 33),
 }
 COUNTS = {"wheel_patttern_circle", "circle_row", "corcle_collumn"}
 CHASSIS = {"Base_level_1", "middle_base", "top_plate"}
@@ -25,7 +25,7 @@ WHEEL_KEYS = {"outer_diameter", "thickness_wheel", "inner_diameter", "wheel_patt
 REAR_PARTS = {"Mini_servo", "servo_ear", "rear_wheel"}
 FRONT_PARTS = {"front_wheel_bearing_1", "front_wheel_bearing_2", "front_wheel"}
 AXES = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
-EDGE = 350
+EDGE = 1400  # The cross-section plane must span the full 600 mm chassis.
 TOL = 1e-6
 STUD_RADIUS = 2.4
 STUD_HEIGHT = 1.8

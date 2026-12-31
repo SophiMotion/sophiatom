@@ -1,9 +1,10 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowsClockwise, DownloadSimple} from '@phosphor-icons/react';
+import {ArrowsClockwise} from '@phosphor-icons/react';
 import {useLanguage} from './i18n.jsx';
 import {modelAssetUrl, saveFile} from './project.mjs';
 import {cadAttachments, cadDefaults, cadModelName, cadParameters, cadStepFilename, hasCadPreviewChange, resizeCadStudCount, restoreCadValues, validateCadValues, withAttachments} from './makerCad.mjs';
 import {browserCadRequest} from './browserCad.mjs';
+import {cadTemplate} from './cadMeshCache.mjs';
 
 const storageKey = 'servo-car-studio-makerfair-v1';
 const api = '/api/cad';
@@ -50,6 +51,12 @@ function requestStep(model) {
   return fetch(model.stepUrl ?? modelAssetUrl(model.step, model.source.sha256));
 }
 
+async function saveBrowserStep(values, mounted) {
+  const attachmentFiles = mounted.map(({id, step, sha256}) => ({id, url: modelAssetUrl(step, sha256)}));
+  const bytes = await browserCadRequest('download', values, {attachmentFiles});
+  saveFile(cadStepFilename, bytes, 'model/step');
+}
+
 
 export function useMakerCad(spoilerMounted, phoneMountMounted) {
   const [stock, setStock] = useState(null);
@@ -63,13 +70,21 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
   const online = engine !== 'checking';
   const latestInputs = useRef(inputs);
   const running = useRef(false);
+  const recentModels = useRef(new Map());
+  const browserPreview = useRef(null);
+  useEffect(() => () => browserPreview.current?.abort(), []);
 
   useEffect(() => {
     const controller = new AbortController();
     fetch(modelAssetUrl(cadModelName + '.json'), {signal: controller.signal, cache: 'no-cache'}).then(response => {
       if (!response.ok) throw new Error('无法加载 SophiAtom CAD 模型。');
       return response.json();
-    }).then(setStock).catch(cause => {
+    }).then(model => {
+      if (controller.signal.aborted) return;
+      // Start network transfer before React mounts the first WebGL context.
+      void cadTemplate(model);
+      setStock(model);
+    }).catch(cause => {
       if (!controller.signal.aborted) setLoadError({message: cause.message});
     });
     return () => controller.abort();
@@ -116,6 +131,7 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
   const previewValues = pendingPreview && hasCadPreviewChange(activeValues, values) ? values : null;
 
   function replaceInputs(next) {
+    if (!sameValues(next, latestInputs.current)) browserPreview.current?.abort();
     latestInputs.current = next;
     setInputs(next);
     setFailure(null);
@@ -147,17 +163,31 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
       const matches = model && sameValues(model.values, values);
       let generated = model;
       if (!matches) {
+        const cache = recentModels.current;
+        const key = JSON.stringify(values);
         if (localCad) generated = await requestModel(values, stock.source);
+        else if (cache.has(key)) generated = cache.get(key);
         else {
-          const preview = await browserCadRequest('preview', values, {manifest: {parts: stock.parts, wheels: stock.wheels}});
+          // A STEP request already has the full assembly and does not need
+          // the browser to mesh a second copy of it first.
+          if (download) {
+            await saveBrowserStep(values, mounted);
+            return;
+          }
+          browserPreview.current = new AbortController();
+          const preview = await browserCadRequest('preview', values, {
+            manifest: {parts: stock.parts, wheels: stock.wheels}, signal: browserPreview.current.signal,
+          });
           generated = {...stock, ...preview, values, browserCad: true};
+          // Reuse precise meshes when undoing a slider edit, without retaining
+          // every intermediate setting or expiring local station URLs.
+          cache.set(key, generated);
+          if (cache.size > 3) cache.delete(cache.keys().next().value);
         }
       }
       if (download) {
         if (generated.browserCad || mounted.length) {
-          const attachmentFiles = mounted.map(({id, step, sha256}) => ({id, url: modelAssetUrl(step, sha256)}));
-          const bytes = await browserCadRequest('download', values, {attachmentFiles});
-          saveFile(cadStepFilename, bytes, 'model/step');
+          await saveBrowserStep(values, mounted);
         } else {
           let response = await requestStep(generated);
           if (response.status === 404 && generated.stepUrl) {
@@ -173,11 +203,12 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
         remember(values);
       }
     } catch (cause) {
-      if (sameValues(latestInputs.current, values)) {
+      if (cause.name !== 'AbortError' && sameValues(latestInputs.current, values)) {
         setFailure({inputs: latestInputs.current, code: cause.message,
           message: errors[cause.message] ?? cause.message, detail: cause.detail});
       }
     } finally {
+      browserPreview.current = null;
       running.current = false;
       setOperation(null);
     }
@@ -185,9 +216,10 @@ export function useMakerCad(spoilerMounted, phoneMountMounted) {
 
   useEffect(() => {
     if (!pendingPreview || operation) return;
-    const timer = setTimeout(() => {void build();}, waitingForEngine ? 2000 : 180);
+    const delay = waitingForEngine ? 2000 : recentModels.current.has(JSON.stringify(values)) ? 0 : 350;
+    const timer = setTimeout(() => {void build();}, delay);
     return () => clearTimeout(timer);
-  }, [pendingPreview, operation, waitingForEngine, build]);
+  }, [pendingPreview, operation, waitingForEngine, build, values]);
 
   return {
     model: previewModel, baseModel: model, attachments, inputs, dirty, online, localCad, previewValues,
@@ -226,7 +258,6 @@ export function CadPanel({cad}) {
         </div>;
       })}
       <div className="cad-actions">
-        <button className="primary" type="button" onClick={cad.download} disabled={!cad.canDownload}><DownloadSimple size={16}/>{t(cad.downloading ? '正在生成 CAD…' : '下载 STEP')}</button>
         <button className="button" type="button" disabled={cad.downloading} onClick={cad.restore}><ArrowsClockwise size={16}/>{t('恢复默认')}</button>
       </div>
     </div>

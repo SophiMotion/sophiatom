@@ -69,7 +69,7 @@ class ExportTest(unittest.TestCase):
             self.assertAlmostEqual(center_row[2] - center_row[1], 8, places=3)
 
     def test_largest_base_keeps_the_wheels_outside_the_chassis(self):
-        values = dict(DEFAULTS, width_base_1=200, length_base_1=200)
+        values = dict(DEFAULTS, width_base_1=600, length_base_1=600)
         with TemporaryDirectory() as work:
             target = Path(work) / 'SophiAtom.step'
             generate(SOURCE, target, values)
@@ -78,9 +78,9 @@ class ExportTest(unittest.TestCase):
             base = part(output, 'Base_level_1:1')
             self.assertTrue(base.isValid())
             bounds = base.BoundingBox()
-            self.assertAlmostEqual(bounds.xlen, 200, places=3)
-            self.assertAlmostEqual(bounds.ylen, 200, places=3)
-            self.assertAlmostEqual(part(output, 'Front_axis:1').BoundingBox().xlen, 214, places=3)
+            self.assertAlmostEqual(bounds.xlen, 600, places=3)
+            self.assertAlmostEqual(bounds.ylen, 600, places=3)
+            self.assertAlmostEqual(part(output, 'Front_axis:1').BoundingBox().xlen, 614, places=3)
             for kind in ('front_wheel', 'rear_wheel'):
                 wheels = [node.obj.moved(node.loc).BoundingBox() for node in output.children
                           if node.name.split(':')[0] == kind]

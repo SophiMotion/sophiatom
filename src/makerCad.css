@@ -12,7 +12,7 @@
 .cad-param label { font-size: 12px; font-weight: 650; }
 .cad-param small { display: block; color: var(--muted); font: 10px var(--mono); overflow-wrap: anywhere; margin-top: 4px; }
 .cad-field { display: flex; align-items: center; gap: 4px; font: 11px var(--mono); }
-.cad-field input { width: 64px; padding: 5px; font: 13px var(--mono); }
+.cad-field input { width: 78px; padding: 5px; font: 13px var(--mono); }
 .cad-slider { grid-column: 1 / -1; min-height: 22px; margin: 0; }
 .cad-slider-limits {
   grid-column: 1 / -1;
@@ -64,4 +64,5 @@
 @media (prefers-reduced-motion: reduce) {
   .cad-preview-spinner { animation: none; }
 }
+html[data-theme=dark] .cad-preview-progress {background:#1b2d45f5;}
 

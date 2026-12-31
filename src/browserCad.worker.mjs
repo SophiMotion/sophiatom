@@ -5,16 +5,17 @@ import {buildBrowserAssembly, exportBrowserStep, mountedAttachment, openStockCad
 let session;
 let current;
 
-async function init({wasm, source}) {
+async function init({wasm, source, preview}) {
   let kernel;
   try {
-    kernel = await OcctKernel.init({createModule, wasm});
+    // Emscripten still resolves a URL even with in-memory bytes. A blob worker has no relative base.
+    kernel = await OcctKernel.init({createModule: options => createModule({...options, locateFile: name => name}), wasm});
     const signature = new Uint8Array(source, 0, 2);
     const data = new Response(source);
     const step = signature[0] === 0x1f && signature[1] === 0x8b
       ? await new Response(data.body.pipeThrough(new DecompressionStream('gzip'))).text()
       : await data.text();
-    const stock = openStockCad(kernel, step);
+    const stock = openStockCad(kernel, step, {preview});
     return {kernel, stock, checkpoint: kernel.checkpoint()};
   } catch (error) {
     kernel?.[Symbol.dispose]();
@@ -40,10 +41,12 @@ function preview(kernel, parts, manifest) {
   const shifts = {};
   const wheelCenters = new Map();
   const transfers = [];
-  const previewParts = manifest.parts.map((part, index) => {
-    const cadPart = parts[index];
+  let nextPart = 0;
+  const previewParts = manifest.parts.map(part => {
     const name = part.path.split('›').at(-1).trim().replace(/:\d+$/, '');
-    if (name !== cadPart.kind) throw new Error('CAD_EXPORT_FAILED');
+    if (name.startsWith('3D_PCB') && parts[nextPart]?.kind !== name) return part;
+    const cadPart = parts[nextPart++];
+    if (name !== cadPart?.kind) throw new Error('CAD_EXPORT_FAILED');
 
     let min, max;
     if (cadPart.rebuilt) {
@@ -59,6 +62,8 @@ function preview(kernel, parts, manifest) {
       wheelCenters.set(part.id, min.map((limit, axis) => (limit + max[axis]) / 2));
     } else if (cadPart.shift.some(value => value)) {
       const shift = coordinates(cadPart.shift);
+      // The two mirrored servos have opposite instance order in the GLB and STEP.
+      if (name === 'Mini_servo') shift[0] = Math.sign(part.min[0] + part.max[0]) * Math.abs(shift[0]);
       shifts[part.id] = shift;
       min = part.min.map((limit, axis) => limit + shift[axis]);
       max = part.max.map((limit, axis) => limit + shift[axis]);
@@ -85,6 +90,7 @@ self.onmessage = async ({data: {type, values, manifest, assets, attachments}}) =
       current = {key, parts: buildBrowserAssembly(kernel, stock, values)};
     }
     if (type === 'download') {
+      if (stock.length !== 18) throw new Error('CAD_EXPORT_FAILED');
       const temp = kernel.checkpoint();
       try {
         const mounted = attachments.map(({id, step}) => mountedAttachment(kernel, id, step, values));
@@ -111,3 +117,4 @@ self.onmessage = async ({data: {type, values, manifest, assets, attachments}}) =
     self.postMessage({error: code, detail: error.detail});
   }
 };
+

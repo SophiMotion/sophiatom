@@ -1,15 +1,18 @@
+import ThemeSwitch from './ThemeSwitch.jsx';
+import ExportDialog from './ExportDialog.jsx';
+import ExportPanel from './ExportPanel.jsx';
 import {useLanguage, LanguageSelect} from './i18n.jsx';
-import {CadPanel, CadStatus, useMakerCad} from './MakerCad.jsx';
+import {CadPanel, useMakerCad} from './MakerCad.jsx';
 import {cadModelName} from './makerCad.mjs';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowDown, ArrowSquareOut, BoxArrowDown, CaretDown, CaretRight, Code, Cube, DownloadSimple, Eye, EyeSlash, GridFour, MagnifyingGlass, PaintBrush, Stack, UploadSimple, X} from '@phosphor-icons/react';
+import {ArrowSquareOut, BoxArrowDown, CaretDown, CaretRight, Code, Cube, Eye, EyeSlash, GridFour, MagnifyingGlass, PaintBrush, Stack, X} from '@phosphor-icons/react';
 import Motion from './Motion.jsx';
 import AssemblyGuide from './AssemblyGuide.jsx';
 import AppearancePanel from './AppearancePanel.jsx';
 import Vehicle from './Vehicle.jsx';
 import {DiyLibrary, DiyInspector, useDiy} from './Diy.jsx';
 import {DEFAULT_PLAN, defaultHardware, generateFirmware, planText, validateHardware, validatePlan} from './control.mjs';
-import {base, normalizeAppearance, readDraft, routes, saveFile, storeDraft} from './project.mjs';
+import {pictureUrl, normalizeAppearance, readDraft, routes, saveFile, storeDraft} from './project.mjs';
 import {initialRemoteSource, normalizeRemoteSource, writeC6Project} from './C6Remote.jsx';
 import {readStationTransfer, STATION_HASH} from './stationClient.mjs';
 
@@ -147,7 +150,7 @@ export default function App() {
     const paintPreview = route === 'appearance';
     const selectable = !assemblyFrame && !paintPreview;
     const showAll = building || motion || !selectable || route === 'export';
-    return <Vehicle ref={viewer} manifest={activeManifest} baseManifest={cad.baseModel} availableAttachments={cad.attachments} cadPreview={cadPreview}
+    return <Vehicle ref={viewer} manifest={activeManifest} baseManifest={cad.baseModel} cadPreview={cadPreview}
       cadProgress={cadPreview ? '快速预览 · 正在重建精确 CAD…' : cad.previewProgress}
       viewPreset={view}
       values={activeManifest.values} appearance={appearance} studGrid={diy.grid} pieces={diy.pieces}
@@ -171,9 +174,9 @@ export default function App() {
   const panelTabs = <nav className="local-tabs structure-tabs" aria-label={t("结构工作区")}>{[['parameters', '结构参数'], ['diy', '自由拼搭']].map(([id, title]) => <button key={id} className={pane === id ? 'active' : ''} aria-pressed={pane === id} onClick={() => setPane(id)}>{t(title)}</button>)}</nav>;
   return <div className={'app route-' + route}>
     <header className="topbar">
-      <a href="#structure" className="brand" aria-disabled={flashing} onClick={event => {if(flashLock.current)event.preventDefault();}}><img alt="" src={base + 'brand/icon.svg'}/>Sophi atom</a>
+      <a href="#structure" className="brand" aria-disabled={flashing} onClick={event => {if(flashLock.current)event.preventDefault();}}><img alt="" src={pictureUrl('brand/icon.svg')}/>Sophi atom</a>
       <nav className="navigation" aria-label={t("工作台")}>{sections.map(([id, Icon, title]) => <a href={'#' + id} key={id} aria-disabled={flashing} onClick={event => {if(flashLock.current)event.preventDefault();}} aria-current={route === id ? 'page' : undefined}><Icon size={19}/>{t(title)}</a>)}</nav>
-      <button className="button top-save" onClick={saveProject} disabled={!activeManifest}><DownloadSimple />{t("保存项目")}</button>
+      <ThemeSwitch/>
       <LanguageSelect />
     </header>
 
@@ -210,20 +213,11 @@ export default function App() {
 
     {route === 'motion' && <main><Motion plan={plan} setPlan={setPlan} hardware={hardware} setHardware={setHardware} scene={model} nativeCad flashing={flashing} onFlashBusyChange={onFlashBusyChange}/></main>}
 
-    {route === 'export' && <main className="export-layout"><section className="export-copy">
-      <h1>{t("导出项目")}</h1><p>{t("保存结构参数、动作程序和控制代码，便于继续编辑或在另一台电脑恢复。")}</p>
-      <div className="export-options">
-        <ExportOption icon={Cube} title={t("STEP 实体装配")} detail={t("根据当前参数生成 STEP 实体装配。")} action={t(cad.busy ? "正在生成 CAD…" : "下载 STEP")} disabled={!cad.canDownload} run={cad.download}/>
-        <ExportOption icon={BoxArrowDown} title={t("完整项目包")} detail={t("参数 JSON、三维装配、动作代码、Arduino 源码和 ESP-IDF 热点控制工程")} action={packing ? t("正在打包…") : t("下载 ZIP")} disabled={!ready || cad.dirty || packing} run={exportBundle}/>
-        <ExportOption icon={Cube} title={t("当前三维装配")} detail={t("GLB 格式，保留当前装配参数，用于三维查看与交换")} action={t("下载 GLB")} disabled={!ready || cad.dirty} run={async () => {try {saveFile('ServoCar-preview.glb', await viewer.current.exportMesh(), 'model/gltf-binary');} catch (cause) {setNotice(cause.message);}}}/>
-        <ExportOption icon={Cube} title={t("Fusion 装配网格")} detail={t("STL 格式，在 Fusion 中使用「插入网格」并选择毫米")} action={t("下载 STL")} disabled={!ready || cad.dirty} run={async () => {try {saveFile('ServoCar-Fusion-mm.stl', await viewer.current.exportStl());} catch (cause) {setNotice(cause.message);}}}/>
-        <ExportOption icon={DownloadSimple} title={t("项目参数")} detail={t("JSON 格式，包含装配配置、动作和板卡设置")} action={t("保存 JSON")} disabled={!activeManifest} run={saveProject}/>
-        <ExportOption icon={UploadSimple} title={t("载入已有项目")} detail={t("使用此工作台导出的同一车型参数文件")} action={t("导入 JSON")} disabled={!activeManifest} run={() => importer.current.click()}/>
-      </div>
-      <CadStatus cad={cad}/>
-      <p className="hint">{t("GLB 是装配网格。需要修改原生设计特征时，请打开你的 Fusion 归档。")}</p>
-    </section><section className="export-scene" aria-label={t("待导出的三维装配")}>{model()}</section></main>}
+    {route === 'export' && <main className="export-layout"><ExportPanel cad={cad} ready={ready} viewer={viewer} packing={packing}
+      saveProject={saveProject} exportBundle={exportBundle} importProject={()=>importer.current.click()} notify={setNotice}/>
+      <section className="export-scene" aria-label={t("待导出的三维装配")}>{model()}</section></main>}
 
+    <ExportDialog/>
     <footer className="footer"><span>{activeManifest?.source?.revision ? t("Fusion 装配 · rev {0}", activeManifest.source.revision) : t(sourceName)}</span><div><a href="https://sophimotion.github.io/AE/#foldbot" target="_blank" rel="noreferrer">{t("FoldBot 参考") + " "}<ArrowSquareOut/></a><a href="https://sophimotion.github.io/AE/?project=public-sophicore-wave" target="_blank" rel="noreferrer">Sophicore Wave <ArrowSquareOut/></a></div></footer>
     <input hidden ref={importer} type="file" accept="application/json,.json" onChange={event => {importFile(event.target.files?.[0]); event.target.value = '';}}/>
     {notice && <div className="toast" role="status"><span>{notice.startsWith('导出失败：') ? t('导出失败：') + t(notice.slice('导出失败：'.length)) : t(notice)}</span><button className="button icon" aria-label={t("关闭消息")} onClick={() => setNotice('')}><X/></button></div>}
@@ -258,6 +252,3 @@ function PartTree({manifest, selected, setSelected, hidden, setHidden}) {
   </aside>;
 }
 
-function ExportOption({icon: Icon, title, detail, action, disabled, run}) {
-  return <div className="export-row"><span className="file-icon"><Icon size={22}/></span><div><b>{title}</b><p>{detail}</p></div><button className="button" disabled={disabled} onClick={run}><ArrowDown size={14}/>{action}</button></div>;
-}

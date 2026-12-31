@@ -4,7 +4,7 @@ import {attachmentShift, cadAttachments, cadDefaults, cadDimensionSeams, cadMode
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const zero = {x: 0, y: 0, z: 0};
-const limit = 350;
+const limit = 700; // Cutting planes must extend past the new 600 mm chassis.
 const tolerance = 1e-6;
 const deckSurface = cadStud.deckY;
 const {chassisWidth, axleWidth, chassisLength, baseHeight, rearMountStart, rearMountWidth, rearTrimWidth} = cadDimensionSeams;
@@ -12,7 +12,7 @@ const chassis = new Set(['Base_level_1', 'middle_base', 'top_plate']);
 const frontParts = new Set(['front_wheel_bearing_1', 'front_wheel_bearing_2', 'front_wheel']);
 const rearParts = new Set(['Mini_servo', 'servo_ear', 'rear_wheel']);
 
-export function openStockCad(kernel, step) {
+export function openStockCad(kernel, step, {preview = false} = {}) {
   const doc = kernel.importXCAFFromSTEP(step);
   try {
     const [root] = doc.getRoots();
@@ -23,7 +23,8 @@ export function openStockCad(kernel, step) {
       const kind = name.replace(/:\d+$/, '');
       return {name, kind, shape, matrix, color: hasColor ? color : undefined};
     });
-    if (parts.length !== 18 || !parts.some(part => part.kind === 'MOSAICO')) throw new Error('CAD_EXPORT_FAILED');
+    if (parts.length !== (preview ? 17 : 18) || !parts.some(part => part.kind === 'MOSAICO')
+      || parts.some(part => part.kind.startsWith('3D_PCB')) === preview) throw new Error('CAD_EXPORT_FAILED');
     return parts;
   } finally {
     doc.close();
@@ -100,14 +101,34 @@ function cylinder(kernel, radius, height, z, x = 0, y = 0) {
 }
 
 function upperPlate(kernel, plate, values) {
+  // Classify the full grid with a single intersector. Independent solid
+  // classifiers per probe are especially costly on the 600 mm deck.
+  const centers = cadStudCenters(values);
+  const rays = centers.flatMap(([x, z]) => cadStudProbes.map(([dx, dz]) => ({
+    origin: {x: x + dx, y: -(z + dz), z: deckSurface + .1},
+    direction: {x: 0, y: 0, z: -.15},
+  })));
+  const support = kernel.castRays(plate, rays, tolerance);
   const studs = [];
-  for (const [x, z] of cadStudCenters(values)) {
-    if (cadStudProbes.every(([dx, dz]) =>
-      kernel.containsPoint(plate, {x: x + dx, y: -(z + dz), z: deckSurface - .05}, tolerance))) {
+  for (const [index, [x, z]] of centers.entries()) {
+    if (cadStudProbes.every((_, probe) => support[index * cadStudProbes.length + probe])) {
       studs.push(cylinder(kernel, cadStud.radius, cadStud.height + .03, deckSurface - .03, x, -z));
     }
   }
   if (!studs.length) throw new Error('CAD_STUD_SPACE');
+  if (studs.length > 512) {
+    // One face with thousands of circular boundaries overwhelms the WASM
+    // tessellator. Imprint lines halfway between rows *on* the deck, so the
+    // solid stays intact and each coplanar face has a bounded hole count.
+    const seams = [];
+    for (let row = -values.circle_row + 4; row <= values.circle_row; row += 4) {
+      const x = (row - .5) * cadStud.pitch;
+      seams.push(kernel.makeLineEdge({x, y: -limit, z: deckSurface}, {x, y: limit, z: deckSurface}));
+    }
+    const divided = solid(kernel, kernel.split(plate, seams), 'top_plate');
+    // Deliberately keep the subdivisions instead of unifying coplanar faces.
+    return kernel.booleanOp(BooleanOp.Fuse, [divided], studs, {fuzzyValue: tolerance}).result;
+  }
   return fuse(kernel, plate, studs);
 }
 

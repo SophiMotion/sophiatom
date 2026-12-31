@@ -2,9 +2,17 @@ import {useLanguage} from './i18n.jsx';
 import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {ArrowSquareOut, Code, DownloadSimple, Plugs, UploadSimple} from '@phosphor-icons/react';
 import {compileMotion, planText, validateHardware} from './control.mjs';
-import {base} from './project.mjs';
+import {base,downloadAsset} from './project.mjs';
+import {allowExport} from './exportGate.mjs';
 import {stationLink, STATION_ORIGIN} from './stationClient.mjs';
 const BrowserFlashPanel = lazy(() => import('./BrowserFlashPanel.jsx'));
+
+export function WebFlash({board, ...props}) {
+  const {t} = useLanguage();
+  return <Suspense fallback={<p className="hint">{t('正在加载烧录界面…')}</p>}>
+    <BrowserFlashPanel key={board} board={board} {...props}/>
+  </Suspense>;
+}
 
 async function stationRequest(action, payload) {
   const response = await fetch('/api/station/' + action, {
@@ -29,10 +37,11 @@ function validateInput(source, hardware) {
   } catch (cause) {return {plan, error: cause.message};}
 }
 
-export default function WorkshopStation({plan, source, hardware, children, onApply, onControl, disconnectSerial, onSelectBoard, onBusyChange}) {
+export default function WorkshopStation({source, hardware, children, onApply, webFlash}) {
   const {t} = useLanguage();
+  const {plan, runControls, disconnectSerial, onBusyChange} = webFlash;
   const local = location.origin === STATION_ORIGIN;
-  const [mode, setMode] = useState(() => local ? 'local' : 'browser');
+  const [mode, setMode] = useState(() => local || hardware.board === 'esp32s31' ? 'local' : 'browser');
   const [browserBusy, setBrowserBusy] = useState(false);
   const handleBrowserBusy = useCallback(value => {setBrowserBusy(value);onBusyChange?.(value);}, [onBusyChange]);
   const [station, setStation] = useState(null);
@@ -48,6 +57,12 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
   const busy = pending || !!ticket.current || job?.state === 'running' || station?.busy;
   const canFlash = !!compiled && compiled.key === input.key;
   const flashed = job?.operation === 'flash' && job.state === 'success';
+
+  useEffect(() => {
+    if (mode !== 'local') return;
+    onBusyChange?.(!!busy);
+    return () => onBusyChange?.(false);
+  }, [mode, busy, onBusyChange]);
 
   async function refreshPorts() {
     setError('');
@@ -110,16 +125,16 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
 
   return <div className="panel-body workshop-panel">
     <nav className="local-tabs flash-mode-tabs" aria-label={t('烧录方式')}><button className={mode === 'browser' ? 'active' : ''} aria-pressed={mode === 'browser'} disabled={busy || browserBusy} onClick={() => setMode('browser')}>{t('网页 USB 烧录')}</button><button className={mode === 'local' ? 'active' : ''} aria-pressed={mode === 'local'} disabled={busy || browserBusy} onClick={() => setMode('local')}>{t('本机动作编译')}</button></nav>
-    {mode === 'browser' ? <><h2>{t('网页 USB 烧录')}</h2><Suspense fallback={<p>{t('正在加载烧录界面…')}</p>}><BrowserFlashPanel board={hardware.board} onBoardChange={onSelectBoard} disconnectSerial={disconnectSerial} onBusyChange={handleBrowserBusy}/></Suspense></> : <>
+    {mode === 'browser' ? <WebFlash {...webFlash} onBusyChange={handleBrowserBusy}/> : <>
     <h2>{t("编译与 USB 烧录")}</h2>
-    <p className="hint">{t("网页里的 drive、wait、stop 程序和舵机设置会编译成 ESP-IDF 固件。烧录后上电保持停止，通过「连接实车」启动车内程序或发送当前动作。")}</p>
-    {children}
+    <p className="hint">{t("将当前动作和舵机设置编译为 ESP-IDF 固件。烧录后小车保持静止。")}</p>
+    <fieldset className="motion-station-controls" disabled={!!busy}>{children}</fieldset>
     {!local ? <div className="station-connect">
       <h3>{t("现场电脑启动烧录工作台")}</h3>
       <p>{t("安装 Node.js 22 与 ESP-IDF 6.1 工具链，解压工作台，在已激活 ESP-IDF 的终端启动，或双击 Windows 的「启动烧录工作台.cmd」。")}</p>
       {!input.plan && <p className="hint">{t("这次编辑的动作语法有误。本机入口将带入上次已应用的程序。")}</p>}
       <div className="button-row">
-        <a className="button" href={base + 'downloads/servo-workshop.zip'}><DownloadSimple size={18}/>{t("下载烧录工作台")}</a>
+        <button className="button" onClick={async ()=>{if(await allowExport())await downloadAsset(base+'downloads/servo-workshop.zip');}}><DownloadSimple size={18}/>{t("下载烧录工作台")}</button>
         <a className="primary" href={stationLink(input.plan ?? plan, hardware)} target="_blank" rel="noreferrer"><ArrowSquareOut size={18}/>{t("打开本机并带入程序")}</a>
       </div>
     </div> : <>
@@ -132,7 +147,7 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
       <section className="station-actions">
         <h3>{t("2. 选择控制器的 USB 串口并写入")}</h3>
         <p className="hint">{t("MOSAICO V4 请接载板上的 XIAO USB 数据口。12 月 5 日版预设为左轮 J7 / GPIO19、右轮 J8 / GPIO20。写入会替换所选芯片当前的应用固件。")}</p>
-        <label className="station-port"><span>{t("USB 串口")}</span><select value={port} onChange={event => {setPort(event.target.value); setChecked(false);}}>
+        <label className="station-port"><span>{t("USB 串口")}</span><select disabled={!!busy} value={port} onChange={event => {setPort(event.target.value); setChecked(false);}}>
           <option value="">{t("选择连接的控制器")}</option>{ports.map(item => <option key={item.path} value={item.path}>{item.path} · {item.label}</option>)}
         </select></label>
         <button className="button" disabled={!station?.ready || busy} onClick={refreshPorts}><Plugs size={17}/>{t("刷新串口")}</button>
@@ -144,7 +159,7 @@ export default function WorkshopStation({plan, source, hardware, children, onApp
         {job && <><h3>{t("{0}{1}", t(job.operation === "build" ? "编译" : "烧录"), t(({running:"中",success:"成功",error:"失败"})[job.state]))}</h3><p role="status">{t(job.message)}</p>{job.log && <pre className="mono">{Array.isArray(job.log) ? job.log.join('\n') : job.log}</pre>}</>}
         {error && <p className="error" role="alert">{t(error)}</p>}
       </div>}
-      {flashed && <button className="primary" onClick={onControl}>{t("进入实车控制")}</button>}
+      {flashed && !busy && runControls}
     </>}
     </>}
   </div>;

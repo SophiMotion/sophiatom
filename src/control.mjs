@@ -46,35 +46,50 @@ export function validatePlan(plan) {
 }
 
 function parseCommands(text) {
-  const statements = text.replace(/\/\/[^\n]*/g, '').split(/[;\n]/).map(line => line.trim()).filter(Boolean);
+  const statements = text.split('\n').flatMap((row, index) =>
+    row.replace(/\/\/.*/, '').split(';').map(value => value.trim()).filter(Boolean)
+      .map(value => ({value, line:index + 1})));
   const plan = [];
   let pending = null;
-  for (const [index, statement] of statements.entries()) {
-    const drive = statement.match(DRIVE);
-    const wait = statement.match(WAIT);
-    if (wait) {
-      plan.push({ ...(pending ?? STOP), ms: Number(wait[1]) });
-      pending = null;
-      continue;
-    }
-    if (pending && (pending.left !== 0 || pending.right !== 0)) {
-      throw new Error(`第 ${index} 条 drive 后需要 wait(ms)。`);
-    }
-    if (drive) {
-      const [left, right] = drive.slice(1, 3).map(Number);
-      wheelPercent(left);
-      wheelPercent(right);
-      if (drive[3] === undefined) pending = { left, right };
-      else {
-        plan.push({ left, right, ms: Number(drive[3]) });
+  let line = 1;
+  const timedLines = [];
+  try {
+    for (const [index, item] of statements.entries()) {
+      line = item.line;
+      const statement = item.value;
+      const drive = statement.match(DRIVE);
+      const wait = statement.match(WAIT);
+      if (wait) {
+        timedLines.push(line);
+        plan.push({ ...(pending ?? STOP), ms: Number(wait[1]) });
         pending = null;
+        continue;
       }
-    } else if (/^stop\(\s*\)$/i.test(statement)) pending = { ...STOP };
-    else throw new Error(`无法识别第 ${index + 1} 条命令。支持 drive(left,right)、wait(ms)、stop()。`);
+      if (pending && (pending.left !== 0 || pending.right !== 0)) {
+        line = statements[index - 1].line;
+        throw new Error(`第 ${index} 条 drive 后需要 wait(ms)。`);
+      }
+      if (drive) {
+        const [left, right] = drive.slice(1, 3).map(Number);
+        wheelPercent(left);
+        wheelPercent(right);
+        if (drive[3] === undefined) pending = { left, right };
+        else {
+          timedLines.push(line);
+          plan.push({ left, right, ms: Number(drive[3]) });
+          pending = null;
+        }
+      } else if (/^stop\(\s*\)$/i.test(statement)) pending = { ...STOP };
+      else throw new Error(`无法识别第 ${index + 1} 条命令。支持 drive(left,right)、wait(ms)、stop()。`);
+    }
+    if (pending && (pending.left !== 0 || pending.right !== 0)) throw new Error('最后一条 drive 后需要 wait(ms)。');
+    if (pending) plan.push({ ...STOP });
+    return validatePlan(plan);
+  } catch (cause) {
+    const step = /^第 (\d+) 步/.exec(cause.message);
+    cause.line = (step && timedLines[Number(step[1]) - 1]) || line;
+    throw cause;
   }
-  if (pending && (pending.left !== 0 || pending.right !== 0)) throw new Error('最后一条 drive 后需要 wait(ms)。');
-  if (pending) plan.push({ ...STOP });
-  return validatePlan(plan);
 }
 
 const DIGITS = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 半: 0.5 };
@@ -159,7 +174,7 @@ export function compileMotion(input) {
   if (typeof input !== 'string' || !input.trim()) throw new Error('请先输入动作说明或代码。');
   if (input.length > 4000) throw new Error('动作输入最多 4000 字符。');
   const text = input.normalize('NFKC').trim();
-  if (/\b(?:drive|wait|stop)\s*\(/i.test(text)) return parseCommands(text);
+  if (/\b(?:drive|wait|stop)\s*\(/i.test(text)) return parseCommands(input.normalize('NFKC'));
   return /\p{Script=Han}/u.test(text) ? parseLanguage(text) : parseEnglish(text);
 }
 
@@ -239,6 +254,24 @@ export function validateHardware(config) {
   }
   if (config.leftPin !== null && config.leftPin === config.rightPin) throw new Error('左右舵机必须使用不同的 GPIO。');
   return config;
+}
+
+// Only import the numeric PROGRAM table from a generated sketch. Never evaluate C++.
+export function readArduinoPlan(sketch, generated) {
+  const table = /constexpr Step PROGRAM\[\]\s*=\s*\{([\s\S]*?)\};/;
+  const match = table.exec(sketch);
+  if (!match || sketch.replace(table, '') !== generated.replace(table, '')) {
+    throw Error('仅支持同步 PROGRAM 动作表。其他 C++ 修改请在 Arduino IDE 编译。');
+  }
+  const body = match[1].replace(/\/\/[^\n]*/g,'').trim();
+  const row = /\{\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*\}\s*(?:,\s*|$)/y;
+  const plan = [];
+  while (row.lastIndex < body.length) {
+    const values = row.exec(body);
+    if (!values) throw Error('动作表每行应为 {左轮百分比, 右轮百分比, 毫秒}。');
+    plan.push({left:Number(values[1])/100, right:Number(values[2])/100, ms:Number(values[3])});
+  }
+  return validatePlan(plan);
 }
 
 export function pulseWidth(speed, neutral, span, direction) {

@@ -98,13 +98,18 @@ test("saved projects with legacy axle and radius values keep their editable dime
   assert.deepEqual(restoreCadValues(saved), {...cadDefaults, width_base_1: 64});
 });
 
-test('base length and width allow 200 mm, including together', () => {
-  for (const axis of ['width_base_1', 'length_base_1']) {
-    assert.equal(cadParameters.find(({name}) => name === axis).max, 200);
-    assert.equal(validateCadValues({...cadDefaults, [axis]: 200})[axis], 200);
-    assert.throws(() => validateCadValues({...cadDefaults, [axis]: 200.001}), RangeError);
+test('all nine maximums triple without relaxing wheel wall or stud grid constraints', () => {
+  const largest = {width_base_1:600, length_base_1:600, height_base_1:66,
+    outer_diameter:144, thickness_wheel:84, inner_diameter:111,
+    wheel_patttern_circle:72, circle_row:36, corcle_collumn:33};
+  assert.deepEqual(validateCadValues(largest), largest);
+  assert.deepEqual(restoreCadValues(largest), largest);
+  for (const {name, max, min, unit} of cadParameters) {
+    assert.equal(max, largest[name]);
+    assert.throws(() => validateCadValues({...largest, [name]: max + (unit ? .001 : 1)}), RangeError);
+    assert.throws(() => validateCadValues({...cadDefaults, [name]: min - 1}), RangeError);
   }
-  const square = {...cadDefaults, length_base_1: 200, width_base_1: 200};
-  assert.deepEqual(validateCadValues(square), square);
-  assert.deepEqual(restoreCadValues(square), square);
+  assert.equal(cadStudCenters(largest).length, 4818);
+  assert.throws(() => validateCadValues({...largest, width_base_1: 570}), /CAD_STUD_SPACE/);
+  assert.throws(() => validateCadValues({...largest, outer_diameter: 114}), /CAD_WHEEL_WALL/);
 });

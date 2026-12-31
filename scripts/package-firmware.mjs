@@ -40,7 +40,9 @@ export async function packageFirmware({buildC6=path.join(root,'.firmware-build/c
    }
   }
   await add();await writeFile(path.join(directory,'source.zip'),await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'}));
-  firmwares.push({...board,label:`MakerFire ${board.chip} 热点遥控 · 四轮模型`,password:'makerfire88',source:`firmware/${board.id}/source.zip`,wifiConfig:{address,size:4096,format:'makerfire-wifi-v1'},files});
+  const app=await readFile(path.join(directory,'app.bin'));
+  if(!app.includes('MFMOVE01') || !app.includes('INFO WORKSHOP/1'))throw Error('Motion firmware not found for '+board.id);
+  firmwares.push({...board,label:`MakerFire ${board.chip} 热点遥控 · USB 动作`,password:'makerfire88',source:`firmware/${board.id}/source.zip`,wifiConfig:{address,size:4096,format:'makerfire-wifi-v1'},motionFormat:'makerfire-motion-v1',files});
  }
  const catalogue={schema:1,firmwares};await writeFile(path.join(root,'public/firmware/catalog.json'),JSON.stringify(catalogue,null,2)+'\n');
  console.log('Packaged C6/S3 firmware, SHA-256 catalogue and matching source archives.');return catalogue;

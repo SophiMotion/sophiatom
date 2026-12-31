@@ -2,15 +2,15 @@ export const cadModelName = 'SophiAtom';
 export const cadStepFilename = cadModelName + '.step';
 
 export const cadParameters = [
-  {name: 'width_base_1', label: '底座宽度', unit: 'mm', default: 60, min: 58, max: 200},
-  {name: 'length_base_1', label: '底座长度', unit: 'mm', default: 94, min: 92, max: 200},
-  {name: 'height_base_1', label: '底座高度', unit: 'mm', default: 14, min: 13, max: 22},
-  {name: 'outer_diameter', label: '车轮外径', unit: 'mm', default: 33, min: 28, max: 48},
-  {name: 'thickness_wheel', label: '车轮厚度', unit: 'mm', default: 14, min: 14, max: 28},
-  {name: 'inner_diameter', label: '车轮内径', unit: 'mm', default: 23, min: 17, max: 37},
-  {name: 'wheel_patttern_circle', label: '车轮圆周阵列数量', unit: '', default: 10, min: 4, max: 24},
-  {name: 'circle_row', label: '凸点行数', unit: '', default: 3, min: 0, max: 12},
-  {name: 'corcle_collumn', label: '凸点列数', unit: '', default: 5, min: 1, max: 11},
+  {name: 'width_base_1', label: '底座宽度', unit: 'mm', default: 60, min: 58, max: 600},
+  {name: 'length_base_1', label: '底座长度', unit: 'mm', default: 94, min: 92, max: 600},
+  {name: 'height_base_1', label: '底座高度', unit: 'mm', default: 14, min: 13, max: 66},
+  {name: 'outer_diameter', label: '车轮外径', unit: 'mm', default: 33, min: 28, max: 144},
+  {name: 'thickness_wheel', label: '车轮厚度', unit: 'mm', default: 14, min: 14, max: 84},
+  {name: 'inner_diameter', label: '车轮内径', unit: 'mm', default: 23, min: 17, max: 111},
+  {name: 'wheel_patttern_circle', label: '车轮圆周阵列数量', unit: '', default: 10, min: 4, max: 72},
+  {name: 'circle_row', label: '凸点行数', unit: '', default: 3, min: 0, max: 36},
+  {name: 'corcle_collumn', label: '凸点列数', unit: '', default: 5, min: 1, max: 33},
 ];
 export const cadDefaults = Object.freeze(Object.fromEntries(cadParameters.map(({name, default: value}) => [name, value])));
 

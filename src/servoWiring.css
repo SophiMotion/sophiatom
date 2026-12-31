@@ -1,0 +1,111 @@
+.wiring-guide {
+  --wiring-canvas: #f3f8ff;
+  --wiring-button: #fff;
+  --wiring-picked: #dbeaff;
+  --wiring-ink: var(--ink);
+  --wiring-accent: var(--blue);
+  --wiring-warning: #88410a;
+  --wiring-alert: #fff4db;
+  container-type: inline-size;
+}
+html[data-theme="dark"] .wiring-guide {
+  --wiring-canvas: #172536;
+  --wiring-button: #203349;
+  --wiring-picked: #183d68;
+  --wiring-ink: #f1f6ff;
+  --wiring-accent: #93c6ff;
+  --wiring-warning: #ffd084;
+  --wiring-alert: #412f1c;
+}
+.wiring-title, .wiring-title a, .wiring-power, .wiring-picture figcaption {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.wiring-title {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.wiring-title a { font-size: 13px; min-height: 32px; }
+.wiring-title a:hover { text-decoration: underline; }
+.wiring-power {
+  line-height: 1.5;
+  color: var(--wiring-warning);
+  background: var(--wiring-alert);
+  font-weight: 700;
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.wiring-power svg, .wiring-picture figcaption svg { flex: none; }
+.wiring-picture {
+  background: var(--wiring-canvas);
+  margin: 12px 0 8px;
+  padding: 13px 12px 0;
+  border-radius: 13px;
+  color: var(--wiring-ink);
+}
+.wiring-wheels, .wiring-keys { display: grid; gap: 8px; }
+.wiring-wheels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wiring-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wiring-picture button {
+  min-height: 42px;
+  background: var(--wiring-button);
+  border: 1px solid var(--line);
+  color: inherit;
+  border-radius: 9px;
+  font-weight: 700;
+  padding: 7px 4px;
+}
+.wiring-picture button:hover, .wiring-picture button[aria-pressed="true"] { border-color: var(--wiring-accent); }
+.wiring-picture button[aria-pressed="true"] {
+  background: var(--wiring-picked);
+  color: var(--wiring-accent);
+  box-shadow: inset 0 0 0 1px var(--wiring-accent);
+}
+.wiring-drawing {
+  width: 100%;
+  max-width: 580px;
+  display: block;
+  margin: 10px auto;
+  background: white;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}
+.wiring-lead { cursor: pointer; }
+.wiring-lead:hover { opacity: 1; }
+.wiring-keys button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.wiring-keys strong { display: flex; align-items: center; gap: 6px; }
+.wiring-keys i { width: 15px; height: 8px; border: 1px solid; border-radius: 6px; }
+.wiring-keys span { font-family: var(--mono); font-size: 12px; font-weight: 500; }
+.wiring-picture figcaption {
+  text-align: center;
+  justify-content: center;
+  min-height: 47px;
+  padding-block: 8px;
+  line-height: 1.5;
+}
+.wiring-caption { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.wiring-guide .wiring-notes { margin: 10px 0 14px; border-block: 1px solid var(--line); }
+.wiring-notes summary { cursor: pointer; font-weight: 650; padding: 13px 0; }
+.wiring-notes ol { margin: 6px 0 14px; padding-left: 20px; }
+.wiring-notes li, .wiring-notes p { font-size: 13px; line-height: 1.6; margin-bottom: 6px; }
+.wiring-notes .workshop-table th { background: var(--wiring-canvas); }
+.wiring-notes .workshop-table td:first-child { white-space: normal; }
+.wiring-guide > .primary { white-space: normal; }
+@container (max-width: 400px) {
+  .wiring-picture { padding-inline: 7px; }
+  .wiring-drawing text { font-size: 43px; }
+  .wiring-keys { gap: 5px; }
+  .wiring-keys button, .wiring-keys span { font-size: 12px; }
+  .wiring-keys strong { gap: 4px; }
+  .wiring-keys i { width: 10px; }
+  html:lang(en) .wiring-keys span { font-size: 11px; letter-spacing: -.35px; }
+}

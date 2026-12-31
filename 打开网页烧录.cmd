@@ -7,10 +7,9 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist "dist\index.html" (
-  echo Run npm ci and npm run build before opening the preview.
+  echo Run npm ci and npm run build:desktop before opening the preview.
   pause
   exit /b 1
 )
-start "" "http://127.0.0.1:5186/#motion?panel=station"
-node --no-maglev --no-turbofan --no-liftoff --no-wasm-tier-up scripts\serve.mjs
-pause
+node scripts\serve.mjs --open --flash
+if errorlevel 1 pause

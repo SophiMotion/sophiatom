@@ -2,9 +2,9 @@ import {useLanguage} from './i18n.jsx';
 import {forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {cadTemplate} from './cadMeshCache.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {adjustmentDelta, modelAssetUrl} from './project.mjs';
+import {adjustmentDelta} from './project.mjs';
 import {createBodyCustomizer} from './customizeBody.mjs';
 import {createMakerPaint} from './makerAppearance.mjs';
 import {cellToWorld, reservedRoofCell, STUD_GRID, topLevel, worldToCell} from './diy.mjs';
@@ -50,6 +50,22 @@ function applyAssembly(state, props, includePresentation = true) {
   const {manifest, values, selected, exploded, hidden, motion} = props;
   const assemblyFrame = includePresentation ? props.assemblyFrame : null;
   const {car, parts, center, wheels, outline} = state;
+  // The model's forward axis is -Z. Compress long paths to keep the car in
+  // frame without changing heading or wheel rotation. Exports use the rest pose.
+  if (state.restPose) {
+    car.position.copy(state.restPose.position);
+    car.quaternion.copy(state.restPose.quaternion);
+  }
+  if (includePresentation && motion && Number.isFinite(motion.yaw)) {
+    state.restPose ??= {position: car.position.clone(), quaternion: car.quaternion.clone()};
+    const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), motion.yaw);
+    const travel = Math.hypot(motion.lateral, motion.forward);
+    const scale = travel > 0 ? .022 * Math.tanh(travel / .06) / travel : 0;
+    car.position.sub(center).applyQuaternion(rotation).add(center);
+    car.position.x += motion.lateral * scale;
+    car.position.z -= motion.forward * scale;
+    car.quaternion.premultiply(rotation);
+  }
   if (!manifest.nativeCad) {
     state.customizer.apply(values, props.appearance.tireColor, props.appearance.bodyColor);
     updateRoofStuds(state, props.studGrid);
@@ -258,7 +274,6 @@ export default forwardRef(function Vehicle(props, ref) {
     try { renderer = new THREE.WebGLRenderer({antialias: true}); }
     catch { setStatus('当前浏览器无法启用 WebGL。'); return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-    renderer.setClearColor('#e9edf3');
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
@@ -286,7 +301,7 @@ export default forwardRef(function Vehicle(props, ref) {
     let cancelled = false;
     let half = .14;
     const dimensions = [manifest.values?.width_base_1, manifest.values?.length_base_1,
-      manifest.values?.height_base_1].join(',');
+      manifest.values?.height_base_1, manifest.values?.outer_diameter, manifest.values?.thickness_wheel].join(',');
     let previewZoom = 1;
     let renderFrame = null;
     let displayedProps = null;
@@ -297,6 +312,16 @@ export default forwardRef(function Vehicle(props, ref) {
       if (cancelled || renderFrame !== null) return;
       renderFrame = requestAnimationFrame(render);
     }
+    function themeChanged() {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      renderer.setClearColor(dark ? '#141e2e' : '#e9edf3');
+      grid.material.opacity = dark ? .22 : .85;
+      outline.material.color.set(dark ? '#71b2ff' : '#0057ff');
+      requestRender();
+    }
+    const themeObserver = new MutationObserver(themeChanged);
+    themeObserver.observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+    themeChanged();
     function fitProjection(width, height) {
       const aspect = width / height;
       const span = half * previewZoom / Math.min(aspect, 1);
@@ -330,7 +355,7 @@ export default forwardRef(function Vehicle(props, ref) {
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     resize();
-    const loader = new GLTFLoader();
+    const loadingAccessories = new Set();
     const failedAccessories = new Set();
     let lastComposition = null;
     function syncComposition() {
@@ -338,6 +363,12 @@ export default forwardRef(function Vehicle(props, ref) {
       const {manifest: composed, onCadRoof} = latest.current;
       const missing = composed.attachments?.filter(({part}) => !state.parts.has(part.id)) ?? [];
       const failed = missing.some(({part}) => failedAccessories.has(part.id));
+      for (const attachment of missing) {
+        if (!loadingAccessories.has(attachment.part.id) && !failedAccessories.has(attachment.part.id)) {
+          loadingAccessories.add(attachment.part.id);
+          void loadAccessory(attachment);
+        }
+      }
       setAccessoryStatus(failed ? '附件网格加载失败。' : missing.length ? '正在加载附件…' : '');
       state.readyCount = missing.length ? 0 : composed.parts.length;
       if (lastComposition !== composed) {
@@ -351,13 +382,10 @@ export default forwardRef(function Vehicle(props, ref) {
 
     async function loadAccessory({glb, sha256, part}) {
       try {
-        const asset = await loader.loadAsync(modelAssetUrl(glb, sha256));
-        if (cancelled) { disposeModel(asset.scene); return; }
-        const object = partObject(asset.scene, part.id);
-        if (!object) {
-          disposeModel(asset.scene);
-          throw new Error('Missing accessory mesh');
-        }
+        const template = await cadTemplate({glb, sha256});
+        if (cancelled) return;
+        const object = partObject(template, part.id)?.clone(true);
+        if (!object) throw new Error('Missing accessory mesh');
         object.visible = false;
         object.userData.partId = part.id;
         state.car.add(object);
@@ -370,13 +398,14 @@ export default forwardRef(function Vehicle(props, ref) {
         if (cancelled) return;
         failedAccessories.add(part.id);
       }
+      loadingAccessories.delete(part.id);
       syncComposition();
     }
 
     async function loadCar() {
-      const asset = await loader.loadAsync(manifest.glbUrl ?? modelAssetUrl(manifest.glb, manifest.source?.sha256));
-      const car = asset.scene;
-      if (cancelled) { disposeModel(car); return; }
+      const template = await cadTemplate(manifest);
+      if (cancelled) return;
+      const car = template.clone(true);
       if (manifest.browserCad) applyCadGeometry(car, manifest);
       car.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(car);
@@ -450,7 +479,6 @@ export default forwardRef(function Vehicle(props, ref) {
         state.setView(preset);
       }
       syncComposition();
-      for (const attachment of latest.current.availableAttachments ?? []) void loadAccessory(attachment);
     }
     void loadCar().catch(() => { if (!cancelled) setStatus('装配网格加载失败，请重新打开工作台。'); });
 
@@ -512,10 +540,26 @@ export default forwardRef(function Vehicle(props, ref) {
         displayedProps = latest.current;
         applyAssembly(state, displayedProps);
         const next = displayedProps.cadPreview;
-        const from = manifest.values;
-        const zoom = next ? Math.max(1, next.width_base_1 / from.width_base_1, next.length_base_1 / from.length_base_1) : 1;
-        if (zoom !== previewZoom) {
-          previewZoom = zoom;
+        if (manifest.nativeCad && next !== state.fittedPreview) {
+          state.fittedPreview = next;
+          const target = state.center.clone();
+          previewZoom = 1;
+          grid.position.y = state.stockGround - .001;
+          if (next) {
+            // The chassis grows toward the rear. Follow its actual extents
+            // while dragging instead of zooming around the original origin.
+            const bounds = new THREE.Box3().setFromObject(state.car);
+            bounds.getCenter(target);
+            const size = bounds.getSize(new THREE.Vector3());
+            previewZoom = Math.max(size.x, size.y, size.z, .025) * (displayedProps.assemblyFrame ? .84 : .72) / half;
+            grid.position.y = bounds.min.y - .001;
+          }
+          const shift = target.clone().sub(state.viewCenter);
+          controls.target.add(shift);
+          camera.position.add(shift);
+          state.viewCenter.copy(target);
+          grid.position.x = target.x;
+          grid.position.z = target.z;
           fitProjection(Math.max(container.clientWidth, 1), Math.max(container.clientHeight, 1));
         }
         if (!displayedProps.manifest.nativeCad && !displayedProps.assemblyFrame) {
@@ -564,6 +608,7 @@ export default forwardRef(function Vehicle(props, ref) {
       }
       current.current = null;
       observer.disconnect();
+      themeObserver.disconnect();
       if (renderFrame !== null) cancelAnimationFrame(renderFrame);
       controls.removeEventListener('change', requestRender);
       controls.dispose();

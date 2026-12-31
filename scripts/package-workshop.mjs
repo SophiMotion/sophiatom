@@ -20,7 +20,7 @@ async function addDirectory(relative, filter) {
   }
 }
 
-await addDirectory('dist', name => name !== 'downloads');
+await addDirectory('dist', name => name !== 'downloads' && name !== 'SophiAtom.html');
 await addDirectory('firmware/servo-workshop', name => !['build', 'sdkconfig', 'sdkconfig.old', '__pycache__'].includes(name));
 for (const name of await readdir(path.join(root, 'scripts'))) {
   if (/^(?:serve|flash-station|station-.*)\.mjs$/.test(name)) await add('scripts/' + name);

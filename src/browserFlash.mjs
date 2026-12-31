@@ -1,4 +1,5 @@
 import SparkMD5 from 'spark-md5';
+import {MOTION_FORMAT, writeMotionProgram} from './motionProgram.mjs';
 import {encodeWifiConfig,decodeWifiConfig,wifiConfigAddress,validateWifiSettings} from './wifiConfig.mjs';
 
 const BOARDS = {
@@ -19,6 +20,7 @@ export function validateCatalogue(value) {
     if(!board||raw.id!==board.id||raw.chip!==board.chip||raw.flashSize!==board.flashSize||ids.has(raw.id))throw Error('固件板型或芯片信息无效。');
     ids.add(raw.id);
     const wifi=raw.wifiConfig;
+    if(raw.motionFormat && (!wifi || raw.motionFormat!==MOTION_FORMAT))throw Error('当前固件不支持动作编排。');
     if(wifi&&(wifi.address!==wifiConfigAddress(raw.board)||wifi.size!==4096||wifi.format!=='makerfire-wifi-v1'))throw Error('Wi-Fi 配置分区信息无效。');
     const addresses=wifi?[...ADDRESSES,wifi.address]:ADDRESSES;
     if(!Array.isArray(raw.files)||raw.files.length!==addresses.length)throw Error('固件片段数量无效。');
@@ -31,7 +33,7 @@ export function validateCatalogue(value) {
     }).sort((a,b)=>a.address-b.address);
     for(let i=0;i<files.length;i++)if(files[i].address!==addresses[i]||(i&&files[i-1].address+files[i-1].size>files[i].address))throw Error('固件写入地址重复或重叠。');
     if(wifi)validateWifiSettings({ssid:raw.ssid,password:raw.password});
-    return Object.freeze({id:raw.id,board:raw.board,chip:board.chip,chipId:board.chipId,flashSize:board.flashSize,pins:Object.freeze(board.pins),label:String(raw.label||raw.id).slice(0,80),ssid:String(raw.ssid||''),password:String(raw.password||''),source:raw.source,...(wifi&&{wifiConfig:Object.freeze({address:wifi.address,size:4096,format:wifi.format})}),files:Object.freeze(files)});
+    return Object.freeze({id:raw.id,board:raw.board,chip:board.chip,chipId:board.chipId,flashSize:board.flashSize,pins:Object.freeze(board.pins),label:String(raw.label||raw.id).slice(0,80),ssid:String(raw.ssid||''),password:String(raw.password||''),source:raw.source,...(wifi&&{wifiConfig:Object.freeze({address:wifi.address,size:4096,format:wifi.format})}),motionFormat:raw.motionFormat,files:Object.freeze(files)});
   });
   return {schema:1,firmwares};
 }
@@ -62,11 +64,14 @@ async function verifyBytes(entry,files) {
   }
 }
 
-export async function configureFirmwareWifi(packet,settings){
+export async function configureFirmwareWifi(packet,settings,plan=packet?.entry?.motionPlan){
   if(!records.has(packet))throw Error('请先载入并校验固件。');
   if(!packet.entry.wifiConfig)throw Error('当前固件不支持网页 Wi-Fi 设置，请刷新页面载入新版固件。');
-  const wifi=validateWifiSettings(settings),data=encodeWifiConfig(wifi),sha256=await digest(data),address=packet.entry.wifiConfig.address;
-  const entry=Object.freeze({...packet.entry,...wifi,files:Object.freeze(packet.entry.files.map(file=>file.address===address?Object.freeze({...file,sha256}):file))});
+  const wifi=validateWifiSettings(settings),data=encodeWifiConfig(wifi);
+  if(plan && packet.entry.motionFormat!==MOTION_FORMAT)throw Error('请刷新页面载入支持动作编排的固件。');
+  const motionPlan=plan ? Object.freeze(writeMotionProgram(data,plan).map(Object.freeze)) : null;
+  const sha256=await digest(data),address=packet.entry.wifiConfig.address;
+  const entry=Object.freeze({...packet.entry,...wifi,motionPlan,files:Object.freeze(packet.entry.files.map(file=>file.address===address?Object.freeze({...file,sha256}):file))});
   const files=Object.freeze(packet.files.map(file=>file.address===address?Object.freeze({address,data}):file));
   const prepared=Object.freeze({...packet,entry,files,key:entry.id+':'+entry.files.map(file=>file.sha256).join(':')});records.set(prepared,entry);return prepared;
 }

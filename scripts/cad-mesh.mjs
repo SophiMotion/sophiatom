@@ -62,6 +62,9 @@ export async function buildCadPreview(bytes, {partIdPrefix = 'fusion-'} = {}) {
           if (!materials.includes(color)) materials.push(color);
           g.addGroup(face.first * 3, (face.last - face.first + 1) * 3, materials.indexOf(color));
         }
+        // CAD contains thousands of individual faces using one shared paint.
+        // GLTFExporter otherwise writes every face as a standalone primitive.
+        if (materials.length === 1) g.clearGroups();
         part.add(new THREE.Mesh(g, g.groups.length ? materials : base));
       }
       const bounds = new THREE.Box3().setFromObject(part);

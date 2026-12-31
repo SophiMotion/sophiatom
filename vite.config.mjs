@@ -36,8 +36,10 @@ const cadLicenses = {
 };
 
 export default defineConfig({
-  base: './', plugins: [prepareStockStep, react(), cadLicenses],
-  build: {target: 'es2022', chunkSizeWarningLimit: 650, rollupOptions: {output: {
+  base: './', server: {watch:{ignored:['**/.firmware-build/**']}}, plugins: [prepareStockStep, react(), cadLicenses],
+  build: {cssCodeSplit:false, modulePreload:false, target: 'es2022', chunkSizeWarningLimit: 650, rollupOptions: {output: {
     manualChunks: {three: ['three', 'three/addons/controls/OrbitControls.js', 'three/addons/loaders/GLTFLoader.js']},
   }}},
 });
+
+

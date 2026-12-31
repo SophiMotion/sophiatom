@@ -1,3 +1,4 @@
+import {allowExport} from './exportGate.mjs';
 import {localizeStockRemote} from './remoteLanguage.mjs';
 import {useLanguage} from './i18n.jsx';
 import {useEffect, useMemo, useState} from 'react';
@@ -39,7 +40,7 @@ export default function C6Remote({source, setSource}) {
   useEffect(() => setDraft(source), [source]);
 
   async function downloadProject() {
-    if (packing) return;
+    if (packing || !await allowExport()) return;
     setPacking(true); setError('');
     try {
       const {default: JSZip} = await import('jszip');
@@ -68,3 +69,4 @@ export default function C6Remote({source, setSource}) {
     {error && <p className="error" role="alert">{t(error)}</p>}
   </div>;
 }
+

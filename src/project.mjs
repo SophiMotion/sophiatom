@@ -56,3 +56,22 @@ export function storeDraft(draft) {
   try { localStorage.setItem('sophimotion-servo-car-v1', JSON.stringify(draft)); }
   catch { /* The workspace still works when persistence is unavailable. */ }
 }
+
+export const pictureUrl = path => globalThis.sophiPicture?.(path) ?? base + path;
+export async function downloadAsset(url) {
+  try {
+    if(location.protocol === "file:" && url.includes("downloads/servo-workshop.zip") && !globalThis.sophiWorkshop) {
+      const link = document.createElement("a");
+      link.href=url;
+      link.download="servo-workshop.zip";
+      link.click();
+      return;
+    }
+    const response=await fetch(url);
+    if (!response.ok) throw Error("HTTP " + response.status);
+    saveFile(url.split("/").at(-1),await response.blob(),"application/zip");
+  } catch {
+    window.alert("下载失败，请打开完整的本地工作台后重试。");
+  }
+}
+

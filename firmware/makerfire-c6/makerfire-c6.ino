@@ -9,6 +9,7 @@
 #include "drive_core.h"
 #include "web_assets.h"
 #include "wifi_config.h"
+#include "motion_program.h"
 #include <esp_partition.h>
 
 constexpr int LEFT_PIN = 19;   // XIAO D8 -> SERVO1_PWM -> J7
@@ -23,6 +24,7 @@ Preferences preferences;
 portMUX_TYPE stateMux = portMUX_INITIALIZER_UNLOCKED;
 car::ServoConfig config;
 car::Lease lease;
+car::UsbMotion usbMotion;
 car::Wheels wheels{0, 0};
 bool pwmReady = false;
 
@@ -32,7 +34,8 @@ void motorTask(void *) {
     car::ServoConfig c;
     car::Wheels w;
     portENTER_CRITICAL(&stateMux);
-    if (lease.shouldStop(millis())) { wheels = {0, 0}; lease.revoke(); }
+    if (usbMotion.active()) usbMotion.tick(millis(), wheels);
+    else if (lease.shouldStop(millis())) { wheels = {0, 0}; lease.revoke(); }
     c = config; w = wheels;
     portEXIT_CRITICAL(&stateMux);
     ledcWrite(LEFT_PIN, (uint32_t(car::pulse(w.left, c, c.leftReverse, true)) * 16384 + 10000) / 20000);
@@ -66,7 +69,7 @@ bool signedNumber(const char *name, int &out) {
 }
 void stopAll() {
   portENTER_CRITICAL(&stateMux);
-  wheels = {0, 0}; lease.revoke();
+  usbMotion.stop(wheels, "STOP ESTOP"); lease.revoke();
   portEXIT_CRITICAL(&stateMux);
 }
 String configJson() {
@@ -91,7 +94,7 @@ void session() {
   bool busy = false;
   portENTER_CRITICAL(&stateMux);
   if (lease.timedOut(millis())) { wheels = {0, 0}; lease.revoke(); }
-  if (lease.token && lease.token != oldToken) busy = true;
+  if (usbMotion.active() || (lease.token && lease.token != oldToken)) busy = true;
   else if (lease.token) token = lease.token;
   else lease.claim(token, millis());
   portEXIT_CRITICAL(&stateMux);
@@ -106,7 +109,7 @@ void control() {
   }
   const car::Wheels next = car::mix(throttle, steer, speed);
   portENTER_CRITICAL(&stateMux);
-  const bool accepted = pwmReady && lease.accept(token, seq, millis());
+  const bool accepted = pwmReady && !usbMotion.active() && lease.accept(token, seq, millis());
   if (accepted) wheels = next;
   portEXIT_CRITICAL(&stateMux);
   if (!accepted) { json(409, "{\"error\":\"expired token or stale sequence\"}"); return; }
@@ -125,7 +128,7 @@ void saveConfig() {
   c.leftNeutral = left; c.rightNeutral = right; c.maxDelta = delta; c.deadband = deadband;
   c.leftReverse = lr; c.rightReverse = rr;
   portENTER_CRITICAL(&stateMux);
-  wheels = {0, 0}; lease.revoke(); config = c;
+  usbMotion.stop(wheels, "STOP CALIBRATION"); lease.revoke(); config = c;
   portEXIT_CRITICAL(&stateMux);
   bool ok = preferences.begin("makerfire", false);
   if (ok) {
@@ -153,6 +156,44 @@ void loadWifiConfig() {
   if (partition && partition->size >= sizeof(record)
       && esp_partition_read(partition, 0, record, sizeof(record)) == ESP_OK
       && car::decodeWifiRecord(record, sizeof(record), candidate)) apWifi = candidate;
+  uint8_t program[car::MOTION_LENGTH];
+  if (partition && partition->size >= car::MOTION_OFFSET + sizeof(program)
+      && esp_partition_read(partition, car::MOTION_OFFSET, program, sizeof(program)) == ESP_OK)
+    usbMotion.program.load(program, sizeof(program));
+}
+
+// Never perform I/O inside the motor lock. Limit work per loop for HTTP fairness.
+void pollUsb() {
+  static char buffer[48];
+  static size_t length = 0;
+  static bool discard = false;
+  const char *message;
+  portENTER_CRITICAL(&stateMux);
+  message = usbMotion.notice;
+  usbMotion.notice = nullptr;
+  portEXIT_CRITICAL(&stateMux);
+  if (message) Serial.println(message);
+  for (int i = 0; i < 64 && Serial.available(); ++i) {
+    const int c = Serial.read();
+    if (c == '\n') {
+      if (length && !discard) {
+        buffer[length] = '\0';
+        portENTER_CRITICAL(&stateMux);
+        message = pwmReady ? usbMotion.command(buffer, millis(), wheels, lease) : "ERR PWM";
+        portEXIT_CRITICAL(&stateMux);
+        if (message) Serial.println(message);
+      }
+      length = 0;
+      discard = false;
+    } else if (c != '\r' && !discard) {
+      if (c < 32 || c > 126 || length >= sizeof(buffer) - 1) {
+        discard = true;
+        portENTER_CRITICAL(&stateMux);
+        if (usbMotion.active()) usbMotion.stop(wheels, "ERR FRAME");
+        portEXIT_CRITICAL(&stateMux);
+      } else buffer[length++] = char(c);
+    }
+  }
 }
 void setup() {
   Serial.begin(115200);
@@ -184,5 +225,6 @@ void setup() {
   Serial.printf("\nMakerFire ready | PWM %s\nWi-Fi: %s\nPassword: %s\nhttp://192.168.4.1/\n", pwmReady ? "OK" : "FAILED", apWifi.ssid, apWifi.password);
 }
 void loop() {
+  pollUsb();
   dns.processNextRequest(); server.handleClient(); delay(2);
 }

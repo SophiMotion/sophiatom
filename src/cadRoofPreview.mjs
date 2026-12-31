@@ -1,10 +1,11 @@
 import {CylinderGeometry, InstancedMesh, Matrix4, Ray, Vector3} from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
-import {cadDefaults, cadStud, cadStudCenters, cadStudCountLimit, cadStudProbes} from './makerCad.mjs';
+import {cadDefaults, cadParameters, cadStud, cadStudCenters, cadStudProbes} from './makerCad.mjs';
 
 const mm = .001;
 const down = new Vector3(0, -1, 0);
-const maxStuds = (2 * cadStudCountLimit('width_base_1', 200) + 1) * 2 * cadStudCountLimit('length_base_1', 200);
+const maxCount = key => cadParameters.find(({name}) => name === key).max;
+const maxStuds = (2 * maxCount('circle_row') + 1) * 2 * maxCount('corcle_collumn');
 
 export function createCadRoofPreview(plate, values) {
   const deck = (cadStud.deckY + values.height_base_1 - cadDefaults.height_base_1) * mm;

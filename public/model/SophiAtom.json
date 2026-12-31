@@ -7,6 +7,7 @@
     "igesSha256": "056ede74bae43a61459e424adf668138f5a4b214c04be012f3e4aded7b10c1af"
   },
   "glb": "SophiAtom.glb",
+  "previewGlb": "SophiAtom-fast.glb.gz",
   "step": "SophiAtom.step",
   "values": {
     "width_base_1": 60,
