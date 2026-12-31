@@ -13,6 +13,7 @@ export function normalizeLanguage(language) {
 }
 
 const english = {
+  "充电器推荐输出": "Recommended charger",
   "运行中": "Running",
   "板内没有可运行的动作，请添加动作后重新烧录。": "No moves are stored on the board. Add a move and flash again.",
   "将当前动作和舵机设置编译为 ESP-IDF 固件。烧录后小车保持静止。": "Compile the current moves and servo settings into ESP-IDF firmware. The car stays still after flashing.",

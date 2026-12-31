@@ -102,7 +102,8 @@ html[data-theme="dark"] .wiring-guide {
 .wiring-guide > .primary { white-space: normal; }
 @container (max-width: 400px) {
   .wiring-picture { padding-inline: 7px; }
-  .wiring-drawing text { font-size: 43px; }
+  .wiring-drawing > g > text { font-size: 43px; }
+  .wiring-charge .charge-label { font-size: 40px; }
   .wiring-keys { gap: 5px; }
   .wiring-keys button, .wiring-keys span { font-size: 12px; }
   .wiring-keys strong { gap: 4px; }

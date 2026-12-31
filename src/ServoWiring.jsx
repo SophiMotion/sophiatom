@@ -9,6 +9,7 @@ const headers = {
   J8: [[54, 63], [55, 88], [56, 113]],
 };
 const boardX = 640, boardY = 26;
+const adapterOutput = '5 V / 1–3 A (5–15 W)';
 
 function Carrier({header}) {
   const clip = useId();
@@ -24,6 +25,49 @@ function Carrier({header}) {
     <text x="-32" y={y - 19} textAnchor="end" fontSize="36" fontWeight="800" fill="#1847a4">{header}</text>
   </g>;
 }
+
+const ChargingLead = memo(function ChargingLead() {
+  const {t} = useLanguage();
+  const id = useId();
+  const finish = name => `url(#${id}-${name})`;
+  // The CHG 5V socket on USB1 ends at (310, 432) in the board photo.
+  const cable = 'M338 662 C410 662 363 744 482 744 H825 Q950 744 950 619 V530';
+  return <g className="wiring-charge">
+    <defs>
+      <linearGradient id={id+'-case'} x2="0" y2="1">
+        <stop stopColor="#cdd8e4"/><stop offset=".1" stopColor="#fff"/>
+        <stop offset=".68" stopColor="#f6f9fe"/><stop offset="1" stopColor="#c3cedb"/>
+      </linearGradient>
+      <linearGradient id={id+'-plug'}>
+        <stop stopColor="#97aabc"/><stop offset=".25" stopColor="#fff"/>
+        <stop offset=".72" stopColor="#f1f4f8"/><stop offset="1" stopColor="#aabaca"/>
+      </linearGradient>
+    </defs>
+    <g fill="none" strokeLinecap="round">
+      <path d={cable} stroke="#b3beca" strokeWidth="22" transform="translate(1 3)" opacity=".4"/>
+      <path d={cable} stroke="#9da8b4" strokeWidth="19"/>
+      <path d={cable} stroke="#dee3e9" strokeWidth="16"/>
+      <path d={cable} stroke="#fafbfc" strokeWidth="10" transform="translate(-1 -2)"/>
+    </g>
+    <g fill={finish('case')} stroke="#a4adb9" strokeWidth="1.8">
+      <rect x="335" y="647" width="28" height="28" rx="5"/>
+      <rect x="291" y="637" width="57" height="48" rx="6"/>
+      <image href={pictureUrl('workshop/usb-charger.png')} x="0" y="547" width="342" height="228"/>
+    </g>
+    <g stroke="#006b63" strokeWidth="4">
+      <rect x="900" y="371" width="99" height="94" rx="14" fill="none" stroke="white" strokeWidth="9"/>
+      <rect x="900" y="371" width="99" height="94" rx="14" fill="none"/>
+      <rect x="936" y="520" width="28" height="37" rx="5" fill={finish('plug')} stroke="#a9b3bf" strokeWidth="2"/>
+      <rect x="919" y="460" width="62" height="73" rx="8" fill={finish('plug')} stroke="#a4adb9" strokeWidth="2"/>
+    </g>
+    <g textAnchor="middle" fill="#06665f" fontWeight="700">
+      <text x="1026" y="590" fontSize="32">Type-C</text>
+      <rect x="394" y="570" width="501" height="137" rx="22" fill="#e1f7f1"/>
+      <text x="644" y="620" fontSize="35" className="charge-label">{t('充电器推荐输出')}</text>
+      <text x="644" y="679" fontSize="44" className="charge-output">{adapterOutput}</text>
+    </g>
+  </g>;
+});
 
 function Wire({index, wire, pin, dim, onSelect}) {
   const [x, y] = pin;
@@ -57,8 +101,8 @@ function ServoWiring() {
       <button type="button" aria-pressed={header === 'J7'} onClick={() => setHeader('J7')}>{t('左轮')} · J7</button>
       <button type="button" aria-pressed={header === 'J8'} onClick={() => setHeader('J8')}>{t('右轮')} · J8</button>
     </div>
-    <svg className="wiring-drawing" viewBox="0 0 1100 570" role="img"
-      aria-label={header === 'J8' ? t('右轮舵机接 J8') : t('左轮舵机接 J7')}>
+    <svg className="wiring-drawing" viewBox="0 0 1100 775" role="img"
+      aria-label={`${header === 'J8' ? t('右轮舵机接 J8') : t('左轮舵机接 J7')} · Type-C ${t('充电器推荐输出')} ${adapterOutput}`}>
       <svg width="441" height="490" viewBox="0 0 441 490" overflow="hidden">
         <image href={pictureUrl('workshop/sg90.png')} width="957" height="490"/>
       </svg>
@@ -67,8 +111,9 @@ function ServoWiring() {
         dim={!!selected && selected !== wire} onSelect={() => toggle(wire.code)}/>)}
       <g textAnchor="middle" fontSize="34" fontWeight="700" fill="#223859">
         <text x="240" y="541">{t('微型舵机')}</text>
-        <text x="865" y="541">MOSAICO V6</text>
+        <text x="734" y="541">MOSAICO V6</text>
       </g>
+      <ChargingLead/>
     </svg>
     <div className="wiring-keys" role="group" aria-label={t('舵机的三根线')}>
       {wires.map(({code, label, color, shade, position}) => <button key={code} type="button"
